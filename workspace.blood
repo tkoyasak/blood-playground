@@ -1,0 +1,4 @@
+/// Libraries are in `pkg`, and programs built on them in `apps`.
+Workspace {
+    members: ["pkg/*", "apps/*"]
+}

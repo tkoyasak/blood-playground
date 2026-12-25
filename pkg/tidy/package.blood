@@ -1,0 +1,7 @@
+/// `tidy`: tidy's Markdown formatter, and the CommonMark parser under it. It does no I/O.
+Package {
+    name: "tidy"
+    version: "0.1.0"
+    src: "."
+    caps: []
+}

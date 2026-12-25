@@ -1,0 +1,576 @@
+/// The writer: one pass over the parser's events, straight into the output.
+namespace tidy.markdown
+
+/// Formats the code inside Markdown. Provide your own layer to hand code blocks and front matter to
+/// other formatters, or `Verbatim` to keep them as written.
+pub service Embed {
+    /// The formatted `text`, or `None` to keep it. `lang` is the first word of a code block's info
+    /// string, or `yaml` or `toml` for front matter. `width` is the room left for the code.
+    fn code(lang: str, text: str, width: u64) -> Option<str>
+}
+
+pub layer Verbatim: Embed {
+    fn code(lang: str, text: str, width: u64) -> Option<str> { .None }
+}
+
+/// Format Markdown. Code blocks stay as written.
+pub fn format(source: str, options: Options) -> str {
+    provide { Verbatim } { format_with(source, options) }
+}
+
+/// Format Markdown, passing code blocks that name a language, and front matter, to `Embed`.
+pub fn format_with(source: str, options: Options) -> str needs { Embed } {
+    if skips_file(source, options.ignore) { return source.clone() }
+    let all: [u8] = source
+    let head = front(all)
+    let body = if head is .Some(f) { std.num.min(f.end, all.len) } else { 0 }
+    let s = all[body..all.len]
+    let d = tidy.cmark.parse(s)
+    let w = Writer.new(options)
+    if head is .Some(f) { w.front(all, f) }
+    let i: u64 = 0
+    let n = d.count()
+    while i < n {
+        w.at = i + 1
+        w.event(d, s, d.event(i))
+        i += 1
+    }
+    w.flush(d, s, s.len)
+    let out = std.mem.take(mut w.out)
+    let end = out.len()
+    while end > 0 && (out[end - 1] == '\n' || out[end - 1] == ' ') { end -= 1 }
+    out.truncate(end)
+    if end > 0 { out.push('\n') }
+    // The source is UTF-8, and is only cut between characters.
+    out.into_str() ?? ""
+}
+
+@derive(Copy, Eq)
+enum Gap {
+    None, Line, Blank,
+    /// Inside a list item: a blank line only where the source had one.
+    Source,
+}
+
+@derive(Copy, Eq)
+enum Holds { Quote, Item, Footnote, Code }
+
+struct Container {
+    holds: Holds,
+    width: u64 = 0,
+    /// What the first line shows, if `marked`. The rest are indented.
+    marker: Vec<u8> = [],
+    marked: bool = false,
+    /// The lines after the first are indented past a task box too.
+    hang: bool = false,
+    /// Every block in a loose item is separated by a blank line.
+    loose: bool = false,
+    /// A footnote whose lines after the first are at the margin.
+    flush: bool = false,
+}
+
+/// The width of a task box, `[ ] `.
+priv const BOX: u64 = 4
+
+@derive(Copy)
+struct List {
+    /// The current item has a blank line between its blocks, so a blank line follows it.
+    spread: bool, items: u64, ordered: bool,
+    /// How many lists of the same kind directly precede this one, which alternates its marker.
+    nth: u64, start: u64,
+    /// Every item after the first repeats one number, as in `1.`, `1.`, `1.`.
+    repeats: bool,
+    /// The markers are padded so content sits on tab stops.
+    aligned: bool,
+    /// The content indent of the last item.
+    width: u64,
+    /// The width every marker needs, so an indented code block after the list stays out of it.
+    least: u64,
+    /// The list stays loose without the blank lines dropped before a nested list.
+    firm: bool,
+}
+
+/// The list that ended last, while nothing else followed it at the same depth. A depth of `NONE` is none.
+@derive(Copy)
+struct Adjacent { depth: u64, ordered: bool, nth: u64, width: u64 }
+
+/// A link whose text is being written, or an image whose text is skipped.
+struct Pending {
+    on: bool = false,
+    start: u64 = 0,
+    /// Where the text ends so far.
+    text: u64 = 0,
+    end: u64 = 0,
+    tail: Option<Vec<u8>> = .None,
+    inline: bool = false,
+    /// The text is the label, so a line break in it stays a space.
+    label: bool = false,
+}
+
+@derive(Copy)
+struct Loose { at: u64, least: u64, on: bool }
+
+@derive(Copy)
+struct Range { start: u64, end: u64 }
+
+struct Writer {
+    options: Options,
+    out: Vec<u8> = [],
+    /// The next event to read.
+    at: u64 = 0,
+    containers: Vec<Container> = [],
+    lists: Vec<List> = [],
+    /// At the start of a line, before its container prefix.
+    start: bool = true,
+    gap: Gap = .None,
+    table: Table,
+    tabled: bool = false,
+    /// The code block being read: 0 for none, 1 if fenced, 2 if indented.
+    block: u64 = 0,
+    info: u64 = 0,
+    fence: Vec<u8> = [],
+    code: Vec<u8> = [],
+    headed: bool = false,
+    /// The range of an underlined heading, or an empty one for `#`.
+    heading: Range = Range { start: 0, end: 0 },
+    paragraph: Paragraph,
+    filling: bool = false,
+    marks: Vec<Vec<u8>> = [],
+    emphasis: u64 = 0,
+    skip: u64 = 0,
+    /// Source kept as written between ignore directives.
+    ignored: Range = Range { start: 0, end: 0 },
+    /// The ignored range still has to be written, after the directive that opened it.
+    pending: bool = false,
+    /// The next block is kept as written.
+    ignore: bool = false,
+    /// The next definition.
+    next: u64 = 0,
+    adjacent: Adjacent = Adjacent { depth: NONE, ordered: false, nth: 0, width: 0 },
+    /// Where the last block ended in the source.
+    last: u64 = 0,
+    link: Pending = Pending {},
+    image: Pending = Pending {},
+    /// The output length and depth right after the last definition.
+    defined: Range = Range { start: NONE, end: 0 },
+    /// Where the last sibling block ended, to search the gap after it for definitions, or `NONE`.
+    cursor: u64 = 0,
+    /// The depth of the paragraph or HTML block that just ended, or `NONE`.
+    joins: u64 = NONE,
+    /// In an HTML block, the indent its first line must stay below. 0 outside one.
+    html: u64 = 0,
+    /// The depth of the paragraph that just ended with a Liquid line, or `NONE`.
+    liquid: u64 = NONE,
+    /// The last line was a lazy line kept at the left margin.
+    lazy: bool = false,
+    /// The next line starts at the left margin, without the container prefix.
+    bare: bool = false,
+    /// The last line written is a lazy Liquid line.
+    stray: bool = false,
+    /// The Liquid tag still open, across lines and paragraphs: 1 for `{{`, 2 for `{%`.
+    held: u64 = 0,
+    /// The next closer of each kind found, and where each search started.
+    closers: [u64; 3] = [NONE, NONE, NONE],
+    searched: [u64; 3] = [NONE, NONE, NONE],
+    /// The depth of the last block that ended, or `NONE`, and whether it was prose.
+    previous: u64 = NONE,
+    prose: bool = false,
+    /// What the lists ahead need to know, surveyed at the start of each top-level list.
+    surveyed: Vec<Loose> = [],
+    surveyed_at: u64 = 0,
+    items: Vec<Loose> = [],
+    items_at: u64 = 0,
+    /// Where the rest of a paragraph starts that is copied as written, or `NONE`.
+    raw: u64 = NONE,
+    /// Wiki links in the paragraph being written, and whether its text stays as written.
+    wiki: Vec<Range> = [],
+    wiki_on: bool = false,
+    wiki_raw: bool = false,
+    wiki_open: bool = false,
+}
+
+fn Writer.new(options: Options) -> Writer {
+    Writer { options: options.clone(), table: Table.new([]), paragraph: Paragraph.new() }
+}
+
+fn is_block(k: tidy.cmark.Kind) -> bool {
+    match k {
+        .Paragraph | .Heading | .Quote | .Fenced | .Indented | .HtmlBlock | .List | .Table | .Footnote => true,
+        _ => false,
+    }
+}
+
+/// Whether the end of `k` ends a block, rather than inline content.
+fn ends_block(k: tidy.cmark.Kind) -> bool {
+    match k { .Emphasis | .Strong | .Strike | .Link | .Image => false, _ => true }
+}
+
+/// Where the next event starts, or the end of the source.
+fn Writer.ahead(w: Writer, d: tidy.cmark.Doc, s: [u8]) -> u64 { if w.at < d.count() { d.event(w.at).start } else { s.len } }
+
+fn Writer.event(mut w: Writer, d: tidy.cmark.Doc, s: [u8], e: tidy.cmark.Event) needs { Embed } {
+    if w.skip > 0 {
+        if e.op == .Start { w.skip += 1 } else if e.op == .End { w.skip -= 1 }
+        if w.skip > 0 {
+            if w.image.on { w.image.text = std.num.max(w.image.text, e.end) }
+        } else if w.image.on {
+            let image = std.mem.replace(mut w.image, Pending {})
+            let text = s[image.start..image.text].to_vec()
+            if image.tail is .Some(tail) { text.push_bytes(tail) }
+            w.atom(text)
+        }
+        return
+    }
+    if e.start >= w.ignored.start && e.start < w.ignored.end { return }
+    if w.raw != NONE {
+        let end = if e.op == .End && ends_block(e.kind) { e.end } else if e.op == .Start && is_block(e.kind) { e.start } else { return }
+        let from = w.raw
+        w.raw = NONE
+        w.write(trim_end(s[from..end]))
+    }
+    if w.link.on && !(e.op == .End && e.kind == .Link) { w.link.text = std.num.max(w.link.text, e.end) }
+    if e.op == .Start {
+        w.open(d, s, e)
+        if e.kind == .Quote || e.kind == .List || e.kind == .Item || e.kind == .Footnote { w.cursor = NONE }
+        return
+    }
+    if e.op == .End {
+        let k = e.kind
+        let liquid = k == .Paragraph && ends_liquid(s, e.end)
+        if k == .Quote || k == .Item || k == .Footnote { w.flush(d, s, e.end) }
+        w.close(d, s, k)
+        if k == .List { w.flush(d, s, e.end) }
+        let depth = w.containers.len()
+        if ends_block(k) {
+            w.cursor = e.end
+            w.previous = depth
+            w.prose = k == .Paragraph || k == .Fenced || k == .Indented || k == .HtmlBlock
+        }
+        w.joins = if k == .Paragraph || k == .HtmlBlock { depth } else { NONE }
+        w.liquid = if liquid { depth } else { NONE }
+        w.last = e.end
+        return
+    }
+    match e.kind {
+        .Text | .Made => {
+            let text: [u8] = if e.kind == .Text { s[e.start..e.end] } else { d.texts.at(e.a) }
+            if w.block == 1 { w.code.push_bytes(text) }
+            else if w.block == 2 { w.lines(text, true) }
+            else if e.start == e.end { if text.len < w.html { w.write(text) } }
+            else {
+                let start = if tidy.cmark.punct(s[e.start]) && escaped(s, e.start) { e.start - 1 } else { e.start }
+                w.text(s, start, e.end)
+            }
+        }
+        .Code => {
+            let raw = s[e.start..e.end]
+            let joined = w.wraps() && tidy.cmark.seek(raw, 0, '\n') < raw.len
+            if code_span(raw, d.texts.at(e.a), joined) is .Some(span) { w.atom(span) } else { w.atom(raw) }
+        }
+        .InlineHtml | .FootnoteRef => w.atom(s[e.start..e.end]),
+        .Html => w.lines(s[e.start..e.end], false),
+        .Soft => w.soft_break(d, s, e),
+        .Hard => {
+            let mark = if s[e.start] == '\\' { "\\" } else { "  " }
+            if w.wraps() {
+                w.filling = true
+                w.paragraph.hard(mark)
+            } else {
+                w.atom(mark)
+                w.newline()
+            }
+        }
+        .Rule => {
+            w.joins = NONE
+            w.previous = w.containers.len()
+            w.prose = false
+            if w.verbatim(d, s, e.start, e.end) { return }
+            w.block(d, s, e.start)
+            let n = w.lists.len()
+            match w.options.rule {
+                .Keep => w.write(trim(s[e.start..e.end])),
+                .Asterisk => w.write("***"),
+                .Underscore => w.write("___"),
+                .Dash => w.write(if n > 0 && w.lists[n - 1].nth % 2 == 0 { "***" } else { "---" }),
+            }
+            w.newline()
+            w.end()
+        }
+        .Task => {
+            let mark = if e.a == 1 { "[x] " } else { "[ ] " }
+            let n = w.containers.len()
+            if n > 0 && w.containers[n - 1].holds == .Item && w.containers[n - 1].marked {
+                w.containers[n - 1].marker.push_str(mark)
+                w.containers[n - 1].hang = true
+            } else { w.atom(mark) }
+        }
+        _ => {}
+    }
+}
+
+fn Writer.soft_break(mut w: Writer, d: tidy.cmark.Doc, s: [u8], e: tidy.cmark.Event) {
+    let next = w.ahead(d, s)
+    if w.tabled || (w.headed && w.options.heading == .Atx) { w.atom(" ") }
+    else if w.link.on && w.link.inline && w.wraps() {
+        w.filling = true
+        w.paragraph.atom(" ")
+    } else if !w.headed && w.wraps() {
+        if w.liquid_html(s, e.start, next) {
+            w.finish()
+            w.raw = next
+            return
+        }
+        let label = w.link.on && w.link.label
+        let glued = label && e.start > 0 && next < s.len && wide(last(s[0..e.start])) && wide(first(s[next..s.len]))
+        let touches = liquid(current(s, e.start)) || liquid(s[next..line_end(s, next)])
+        w.filling = true
+        if glued || (w.wiki_on && w.wiki_raw) || touches { w.paragraph.hard("") }
+        else if label { w.paragraph.space() }
+        else { w.paragraph.line() }
+    } else { w.soft(s, e.start, next) }
+}
+
+fn Writer.open(mut w: Writer, d: tidy.cmark.Doc, s: [u8], e: tidy.cmark.Event) {
+    if is_block(e.kind) && w.verbatim(d, s, e.start, e.end) {
+        w.skip = 1
+        return
+    }
+    let depth = w.containers.len()
+    match e.kind {
+        .Paragraph => {
+            if liquid(s[e.start..line_end(s, e.start)]) { w.liquid = depth }
+            w.block(d, s, e.start)
+            if w.options.wrap != .Preserve {
+                w.filling = true
+                w.paragraph = Paragraph.new()
+            }
+            w.scan_wiki(d, s, e)
+        }
+        .Heading => {
+            let atx = tidy.cmark.is(trim_start(s[e.start..s.len]), 0, '#')
+            let setext = !atx && w.options.heading == .Keep
+            w.flush(d, s, e.start)
+            if setext && w.defined.start == w.out.len() && w.defined.end == depth {
+                let to = if e.start > 0 && s[e.start - 1] == '\n' { e.start - 1 } else { 0 }
+                if !hollow_line(s[line_start(s, to)..to]) { w.gap = .Line }
+            }
+            w.block(d, s, e.start)
+            w.headed = true
+            w.heading = Range { start: 0, end: 0 }
+            if setext { w.heading = Range { start: e.start, end: e.end } } else {
+                let marks: [u8] = "######"
+                w.write(marks[0..e.a])
+                if w.at < d.count() && d.event(w.at).op != .End { w.write(" ") }
+            }
+        }
+        .Quote => {
+            w.block(d, s, e.start)
+            w.containers.push(Container { holds: .Quote })
+        }
+        .Fenced => {
+            w.block(d, s, e.start)
+            w.block = 1
+            w.info = e.a
+            w.fence = opening_fence(s, e.start)
+            w.code.clear()
+        }
+        .Indented => {
+            w.block(d, s, e.start)
+            w.containers.push(Container { holds: .Code })
+            w.block = 2
+        }
+        .HtmlBlock => {
+            w.html = if w.adjacent.depth == depth { w.adjacent.width } else { NONE }
+            let beside = w.joins == depth && !blank(s, std.num.min(w.last, e.start), e.start)
+            if beside && (w.gap == .Blank || w.gap == .Source) { w.gap = .Line }
+            w.block(d, s, e.start)
+            let found = directive(s[e.start..e.end], w.options.ignore)
+            if found == .Next { w.ignore = true }
+            else if found == .Start && depth == 0 {
+                let end = directive_end(s, e.end, w.options.ignore)
+                if end != NONE {
+                    w.ignored = Range { start: e.end, end: std.num.max(line_start(s, end), e.end) }
+                    w.pending = true
+                }
+            }
+        }
+        .List => w.open_list(d, s, e),
+        .Item => w.open_item(s, e),
+        .Footnote => {
+            w.block(d, s, e.start)
+            let marker: Vec<u8> = std.bytes.of_str("[^")
+            marker.push_bytes(d.texts.at(e.a))
+            marker.push_str("]: ")
+            let begins = w.footnote_start(d, s, marker.len())
+            if begins == .Below {
+                w.write(trim_end(marker))
+                w.newline()
+                w.containers.push(Container { holds: .Footnote })
+            } else { w.containers.push(Container { holds: .Footnote, marker: move marker, marked: true, flush: begins == .Flush }) }
+        }
+        .Table => {
+            w.block(d, s, e.start)
+            w.tabled = true
+            w.table = Table.new(d.aligns[e.a])
+        }
+        .TableHead | .TableRow => w.table.row(e.start, e.end),
+        .TableCell => w.table.cell(e.start, e.end),
+        _ => w.open_inline(d, s, e),
+    }
+}
+
+fn hollow_line(t: [u8]) -> bool {
+    for c in t { if !quoted(c) { return false } }
+    true
+}
+
+fn Writer.close(mut w: Writer, d: tidy.cmark.Doc, s: [u8], k: tidy.cmark.Kind) needs { Embed } {
+    match k {
+        .Paragraph => {
+            w.wiki_on = false
+            w.finish()
+            w.end()
+        }
+        .HtmlBlock => {
+            w.html = 0
+            w.finish()
+            if w.pending {
+                w.pending = false
+                w.out.push_bytes(s[w.ignored.start..w.ignored.end])
+                let n = w.out.len()
+                w.start = n > 0 && w.out[n - 1] == '\n'
+                w.gap = .None
+            } else if w.ignore { w.gap = .Line }
+            else { w.end() }
+        }
+        .Heading => {
+            w.finish()
+            w.headed = false
+            if w.heading.end > w.heading.start {
+                let text = trim_end(s[w.heading.start..w.heading.end])
+                let line = text[line_start(text, text.len)..text.len]
+                let i = line.len
+                while i > 0 && line[i - 1] == line[line.len - 1] { i -= 1 }
+                w.write(line[i..line.len])
+                w.newline()
+            }
+            w.end()
+        }
+        .Quote => {
+            w.finish()
+            w.leave()
+            w.adjacent.depth = NONE
+            w.end()
+        }
+        .Fenced => {
+            w.block = 0
+            w.fenced(d)
+            w.end()
+        }
+        .Indented => {
+            w.block = 0
+            w.finish()
+            w.leave()
+            w.end()
+        }
+        .List => {
+            w.finish()
+            let n = w.lists.len()
+            if n > 0 {
+                let l = w.lists[n - 1]
+                w.lists.truncate(n - 1)
+                w.adjacent = Adjacent { depth: w.containers.len(), ordered: l.ordered, nth: l.nth, width: l.width }
+            }
+            w.end()
+        }
+        .Item | .Footnote => {
+            w.finish()
+            w.adjacent.depth = NONE
+            let n = w.containers.len()
+            let l = w.lists.len()
+            if k == .Item && l > 0 { w.lists[l - 1].width = w.containers[n - 1].width }
+            let marked = w.containers[n - 1].marked
+            let marker = w.containers[n - 1].marker.clone()
+            w.leave()
+            if marked {
+                w.prefix()
+                w.out.push_bytes(trim_end(marker))
+                w.newline()
+            }
+            if k == .Footnote { w.end() } else { w.gap = .None }
+        }
+        .TableHead | .TableRow => w.table.finish(s),
+        .Table => {
+            w.tabled = false
+            for line in w.table.lines(less(w.options.width, w.indent()), w.options.wrap) {
+                w.write(line)
+                w.newline()
+            }
+            w.end()
+        }
+        .Link => w.close_link(s),
+        .Emphasis | .Strong | .Strike => {
+            if k == .Emphasis { w.emphasis -= 1 }
+            let n = w.marks.len()
+            if n > 0 {
+                let mark = w.marks[n - 1].clone()
+                w.marks.truncate(n - 1)
+                w.atom(mark)
+            }
+        }
+        _ => {}
+    }
+}
+
+fn Writer.leave(mut w: Writer) { w.containers.truncate(w.containers.len() - 1) }
+
+/// Keep the block from `start` to `end` as written if an ignore directive came before it.
+fn Writer.verbatim(mut w: Writer, d: tidy.cmark.Doc, s: [u8], start: u64, end: u64) -> bool {
+    if !w.ignore { return false }
+    w.ignore = false
+    w.block(d, s, start)
+    let text = trim_end(s[start..end])
+    while true {
+        let from = line_start(text, text.len)
+        if from == 0 || !hollow(text[from..text.len]) { break }
+        text = trim_end(text[0..from - 1])
+    }
+    let line = line_end(text, 0)
+    w.write(trim_start(text[0..line]))
+    w.out.push_bytes(text[line..text.len])
+    w.newline()
+    w.end()
+    true
+}
+
+/// Whether inline content goes into a paragraph to be filled.
+fn Writer.wraps(w: Writer) -> bool {
+    let n = w.containers.len()
+    w.options.wrap != .Preserve && !w.tabled && !w.headed && (w.filling || (n > 0 && w.containers[n - 1].holds == .Item))
+}
+
+fn Writer.text(mut w: Writer, s: [u8], start: u64, end: u64) {
+    if !w.wiki_text(s, start, end) { w.words(s, start, end) }
+}
+
+fn Writer.words(mut w: Writer, s: [u8], start: u64, end: u64) {
+    if w.options.wrap == .Preserve && w.held == 0 && settled(s[start..end]) {
+        w.atom(s[start..end])
+        return
+    }
+    let text = if w.options.wrap == .Preserve { w.guarded(s, start, end) } else { collapse(s[start..end]) }
+    if !(w.link.on && w.link.inline) && w.wraps() {
+        w.filling = true
+        w.paragraph.text(text)
+    } else { w.atom(text) }
+}
+
+fn Writer.atom(mut w: Writer, text: [u8]) {
+    if w.tabled && w.table.add(text) { return }
+    if w.wraps() {
+        w.filling = true
+        w.paragraph.atom(text)
+        return
+    }
+    w.write(text)
+}

@@ -1,0 +1,397 @@
+/// The tests of tidy's Markdown formatter, with the output its Rust version gives for each input.
+namespace tidy.markdown
+
+fn check(source: str, options: Options, want: str) needs { std.test.Asserts } {
+    std.test.assert_eq(source, format(source, options), want)
+}
+
+/// Formats code by putting it in upper case, and records nothing else.
+layer Loud: Embed {
+    fn code(lang: str, text: str, width: u64) -> Option<str> { .Some("$lang $width ${std.text.ascii_upper_str(text)}") }
+}
+
+test "hands code and front matter to Embed" {
+    provide { Loud } {
+        assert format_with("- ```js\n  a\n  ```\n", Options.prettier()) == "- ```js\n  js 78 A\n  ```\n"
+        assert format_with("---\na\n---\n", Options.prettier()) == "---\nyaml 80 A\n---\n"
+        assert format_with("+++\na\n+++\n", Options.prettier()) == "+++\ntoml 80 A\n+++\n"
+        assert format_with("---json\n{}\n---\n", Options.prettier()) == "---json\njson 80 {}\n---\n"
+        assert format_with("```\na\n```\n", Options.prettier()) == "```\na\n```\n"
+    }
+}
+
+test "separates blocks with one blank line" {
+    check("# a\ntext\n\n\n\n> quote\n", Options.prettier(), "# a\n\ntext\n\n> quote\n")
+}
+
+test "keeps setext headings" {
+    check("Title\n===\n\nA\nB\n---------\n\n> Quote\n> -----\n", Options.prettier(), "Title\n===\n\nA\nB\n---------\n\n> Quote\n> -----\n")
+    check("Title\n===\n\nA\nB\n---------\n\n> Quote\n> -----\n", Options.preserve(), "Title\n===\n\nA\nB\n---------\n\n> Quote\n> -----\n")
+    check("[a]: /1\n[b]: /2\nbar\n===\n", Options.prettier(), "[a]: /1\n[b]: /2\nbar\n===\n")
+    check("[a]: /1\n\nbar\n===\n", Options.prettier(), "[a]: /1\n\nbar\n===\n")
+    check("Title\n=====\n\nSub\n---\n", Options { heading: .Atx, ..Options.prettier() }, "# Title\n\n## Sub\n")
+    check("A\nB\n===\n", Options { heading: .Atx, ..Options.prettier() }, "# A B\n")
+    check("# Closed #\n", Options.prettier(), "# Closed\n")
+}
+
+test "normalizes bullets and alternates adjacent lists" {
+    check("* a\n* b\n", Options.prettier(), "- a\n- b\n")
+    check("- a\n\n* b\n", Options.prettier(), "- a\n\n* b\n")
+    check("+ a\n\n- b\n\n* c\n", Options.prettier(), "- a\n\n* b\n\n- c\n")
+    check("+ a\n+ b\n", Options.preserve(), "+ a\n+ b\n")
+    check("- a\n", Options { bullet: .Plus, ..Options.prettier() }, "+ a\n")
+}
+
+test "numbers ordered lists like prettier" {
+    check("1. a\n2. b\n3. c\n", Options.prettier(), "1. a\n2. b\n3. c\n")
+    check("1. a\n1. b\n1. c\n", Options.prettier(), "1. a\n1. b\n1. c\n")
+    check("3. a\n9. b\n", Options.prettier(), "3. a\n4. b\n")
+    check("0. a\n1. b\n1. c\n", Options.prettier(), "0. a\n1. b\n1. c\n")
+    check("1) a\n2) b\n", Options.prettier(), "1. a\n2. b\n")
+    check("1. a\n\n1) b\n", Options.prettier(), "1. a\n\n1) b\n")
+    check("3) a\n9) b\n", Options.preserve(), "3) a\n9) b\n")
+    check("3. a\n9. b\n", Options { numbering: .Keep, ..Options.prettier() }, "3. a\n9. b\n")
+}
+
+test "indents list content to the marker" {
+    check("*   a\n\n    b\n", Options.prettier(), "- a\n\n  b\n")
+    check("10. a\n\n    b\n", Options.prettier(), "10. a\n\n    b\n")
+    check("- a\n  - b\n    - c\n", Options.prettier(), "- a\n  - b\n    - c\n")
+}
+
+test "keeps lists tight or loose" {
+    check("- a\n- b\n", Options.prettier(), "- a\n- b\n")
+    check("- a\n\n- b\n", Options.prettier(), "- a\n\n- b\n")
+    check("- ```\n  x\n  ```\n\n- b\n", Options.prettier(), "- ```\n  x\n  ```\n\n- b\n")
+}
+
+test "spreads loose items like prettier" {
+    check("- a\n  ```\n  x\n  ```\n\n  b\n- c\n", Options.prettier(), "- a\n\n  ```\n  x\n  ```\n\n  b\n\n- c\n")
+    check("- a\n  > q\n\n  > r\n- d\n", Options.prettier(), "- a\n\n  > q\n\n  > r\n\n- d\n")
+    check("- a\n  - b\n\n  c\n- d\n", Options.prettier(), "- a\n  - b\n\n  c\n\n- d\n")
+    check("- a\n\n  b\n  > q\n", Options.prettier(), "- a\n\n  b\n\n  > q\n")
+    check("1. a\n   ```\n   x\n   ```\n\n2. b\n", Options.prettier(), "1. a\n\n   ```\n   x\n   ```\n\n2. b\n")
+    check("- a\n  - b\n\n  - c\n- d\n", Options.prettier(), "- a\n  - b\n\n  - c\n- d\n")
+    check("1. a\n   ```\n   x\n\n   y\n   ```\n2. b\n", Options.prettier(), "1. a\n   ```\n   x\n\n   y\n   ```\n2. b\n")
+    check("- a\n  <div>\n\n  b\n", Options.prettier(), "- a\n  <div>\n\n  b\n")
+}
+
+test "joins nested lists like prettier" {
+    check("- a\n\n  - b\n\n  1. c\n", Options.prettier(), "- a\n\n  - b\n  1. c\n")
+    check("- a\n  - b\n\n  1. c\n- d\n", Options.prettier(), "- a\n  - b\n  1. c\n\n- d\n")
+    check("- a\n\n  > q\n\n  - b\n", Options.prettier(), "- a\n\n  > q\n  - b\n")
+    check("- a\n  > q\n\n  - b\n", Options.prettier(), "- a\n\n  > q\n  - b\n")
+    check("- > q\n\n  - b\n\n  p\n", Options.prettier(), "- > q\n  - b\n\n  p\n")
+    check("- a\n\n  ```\n  x\n  ```\n\n  - b\n", Options.prettier(), "- a\n\n  ```\n  x\n  ```\n\n  - b\n")
+    check("- a\n\n  <div>\n\n  - b\n", Options.prettier(), "- a\n\n  <div>\n\n  - b\n")
+    check("- c\n- > q\n\n  - b\n", Options.prettier(), "- c\n- > q\n\n  - b\n")
+}
+
+test "chooses emphasis delimiters" {
+    check("*a* and __b__\n", Options.prettier(), "_a_ and **b**\n")
+    check("a*b*c\n", Options.prettier(), "a*b*c\n")
+    check("*a *b* c*\n", Options.prettier(), "_a *b* c_\n")
+    check("*a* and __b__\n", Options.preserve(), "*a* and __b__\n")
+    check("_a_ **b** c**d**\n", Options { emphasis: .Asterisk, strong: .Underscore, ..Options.prettier() }, "*a* __b__ c**d**\n")
+    check("~a~ ~~b~~\n", Options.prettier(), "~a~ ~~b~~\n")
+    check("x ***_a_*** y\n", Options.prettier(), "x _**_a_**_ y\n")
+    check("_a **b *c*** d_\n", Options.prettier(), "_a **b *c*** d_\n")
+}
+
+test "writes thematic breaks" {
+    check("a\n\n***\n", Options.prettier(), "a\n\n---\n")
+    check("- a\n\n  ___\n", Options.prettier(), "- a\n\n  ***\n")
+    check("_ _ _\n", Options.preserve(), "_ _ _\n")
+    check("---\n", Options { rule: .Underscore, ..Options.prettier() }, "___\n")
+}
+
+test "fences code longer than its content" {
+    check("~~~js\nx\n~~~\n", Options.prettier(), "```js\nx\n```\n")
+    check("~~~\n```\n~~~\n", Options.prettier(), "````\n```\n````\n")
+    check("```js   title=\"a\"\nx\n```\n", Options.prettier(), "```js title=\"a\"\nx\n```\n")
+    check("~~~~js\nx\n~~~~\n", Options.preserve(), "~~~~js\nx\n~~~~\n")
+    check("```\nx\n```\n", Options { fence: .Tilde, ..Options.prettier() }, "~~~\nx\n~~~\n")
+    check("    indented\n", Options.prettier(), "    indented\n")
+}
+
+test "trims code line ends" {
+    check("```\na  \n   \n\tb\t\n```\n", Options.prettier(), "```\na\n\n\tb\n```\n")
+    check("> ```\n> a \n>\n> b\n> ```\n", Options.prettier(), "> ```\n> a\n>\n> b\n> ```\n")
+    check("    a  \n\n    b\n", Options.prettier(), "    a\n\n    b\n")
+    check("<div>  \n</div>\n", Options.prettier(), "<div>  \n</div>\n")
+}
+
+test "aligns tables" {
+    check("|a|b|\n|-|:-:|\n|long|x|\n", Options.prettier(), "| a    |  b  |\n| ---- | :-: |\n| long |  x  |\n")
+}
+
+test "keeps each rows cells" {
+    check("| a | b | c |\n| - | - | - |\n| x | y |\n| 1 | 2 | 3 | 4 |\n", Options.prettier(), "| a   | b   | c   |\n| --- | --- | --- |\n| x   | y   |\n| 1   | 2   | 3   | 4   |\n")
+    check("| a | b |\n| - | - |\n| x `n|m` y | z |\n", Options.prettier(), "| a    | b    |\n| ---- | ---- |\n| x `n | m` y | z   |\n")
+    check("| a | b |\n| - | - |\n| c\n", Options.prettier(), "| a   | b   |\n| --- | --- |\n| c   |\n")
+}
+
+test "copies inline content as written" {
+    check("\\# not a heading, &amp; [link][ref] `code`  \nnext <b>html</b>\n\n[ref]: /url\n", Options.prettier(), "\\# not a heading, &amp; [link][ref] `code`  \nnext <b>html</b>\n\n[ref]: /url\n")
+    check("[a][]\n\n[a]: /b\n", Options.prettier(), "[a][]\n\n[a]: /b\n")
+}
+
+test "fences code spans with the fewest backticks" {
+    check("`` ```ts `` and ``` a``b ```\n", Options.prettier(), "` ```ts ` and `a``b`\n")
+    check("` a ` and `` `a` `` and ``a`b``\n", Options.prettier(), "`a` and `` `a` `` and ``a`b``\n")
+    check("``  a  ``\n", Options.prettier(), "`  a  `\n")
+    check("| `a\\|b` |\n| - |\n", Options.prettier(), "| `a\\|b` |\n| ------ |\n")
+}
+
+test "collapses spaces in text" {
+    check("a  b\tc\n", Options.prettier(), "a b c\n")
+    check("# a   b\n", Options.prettier(), "# a b\n")
+    check("a  `x  y`  *b  c*\n", Options.prettier(), "a `x  y` _b c_\n")
+    check("| a  b |\n| - |\n", Options.prettier(), "| a b |\n| --- |\n")
+    check("a  b\n", Options.preserve(), "a b\n")
+}
+
+test "formats link text like other text" {
+    check("[a  *b*](u \"t  t\")\n", Options.prettier(), "[a _b_](u \"t  t\")\n")
+    check("[![a  b](i)  c](u)\n", Options.prettier(), "[![a  b](i) c](u)\n")
+    check("[c  d][r] [r][]\n\n[r]: /r\n", Options.prettier(), "[c d][r] [r][]\n\n[r]: /r\n")
+    check("<http://a.b>  x [](u)\n", Options.prettier(), "<http://a.b> x [](u)\n")
+    check("- [a\n  ](u)\n", Options.prettier(), "- [a\n  ](u)\n")
+    check("> [a\n> ](u)\n", Options.prettier(), "> [a\n> ](u)\n")
+    check("[![a][]][b]\n\n[a]: /a\n[b]: /b\n", Options.prettier(), "[![a][]][b]\n\n[a]: /a\n[b]: /b\n")
+    check("x [a b\nc](u) y\n", Options { width: 6, wrap: .Always, ..Options.prettier() }, "x\n[a b c](u)\ny\n")
+}
+
+test "keeps definitions together" {
+    check("[a]: /a\n\n[b]: /b\n\ntext\n\n[c]: /c\n", Options.prettier(), "[a]: /a\n[b]: /b\n\ntext\n\n[c]: /c\n")
+    check("[a]: /a\n# h\n[b]: /b\n", Options.prettier(), "[a]: /a\n\n# h\n\n[b]: /b\n")
+}
+
+test "hangs task items after the box" {
+    check("- [ ] one\n  two\n- [x] three\n", Options.prettier(), "- [ ] one\n      two\n- [x] three\n")
+    check("1. [x] a\n   b\n\n> - [ ] q\n>   r\n", Options.prettier(), "1. [x] a\n       b\n\n> - [ ] q\n>       r\n")
+    check("- [ ]   a\n", Options.prettier(), "- [ ] a\n")
+    check("- [ ] a\n  - [ ] b\n- [ ] c\n", Options.prettier(), "- [ ] a\n  - [ ] b\n- [ ] c\n")
+    check("- [ ] a\n\n  <div>x\n  y</div>\n\n  p\n  q\n\n  - n\n    m\n", Options.prettier(), "- [ ] a\n\n  <div>x\n  y</div>\n\n  p\n  q\n\n  - n\n    m\n")
+    check("- [ ] aaa bbb ccc ddd\n", Options { width: 14, wrap: .Always, ..Options.prettier() }, "- [ ] aaa bbb\n      ccc ddd\n")
+}
+
+test "keeps html beside a paragraph or html" {
+    check("para\n<div>y</div>\n", Options.prettier(), "para\n<div>y</div>\n")
+    check("para\n<div>y</div>\n", Options.preserve(), "para\n<div>y</div>\n")
+    check("<script>\nx\n</script>\n<svg-image />\n", Options.prettier(), "<script>\nx\n</script>\n<svg-image />\n")
+    check("<script>\nx\n</script>\n<svg-image />\n", Options.preserve(), "<script>\nx\n</script>\n<svg-image />\n")
+    check("> para\n> <div>x</div>\n", Options.prettier(), "> para\n> <div>x</div>\n")
+    check("> para\n> <div>x</div>\n", Options.preserve(), "> para\n> <div>x</div>\n")
+    check("para\n<div>\n\n<!-- c -->\n<!-- d -->\n", Options.prettier(), "para\n<div>\n\n<!-- c -->\n<!-- d -->\n")
+    check("para\n<div>\n\n<!-- c -->\n<!-- d -->\n", Options.preserve(), "para\n<div>\n\n<!-- c -->\n<!-- d -->\n")
+    check("<!-- a -->\ntext\n", Options.prettier(), "<!-- a -->\n\ntext\n")
+    check("# h\n<div>x</div>\n", Options.prettier(), "# h\n\n<div>x</div>\n")
+    check("- a\n<div>x</div>\n", Options.prettier(), "- a\n\n<div>x</div>\n")
+}
+
+test "keeps indented lines from opening blocks" {
+    check("text\n    # h\n", Options.prettier(), "text # h\n")
+    check("text\n    - x\n", Options.prettier(), "text - x\n")
+    check("text\n    1. x\n", Options.prettier(), "text 1. x\n")
+    check("text\n    > q\n", Options.prettier(), "text > q\n")
+    check("text\n    1000000000. x\n", Options.prettier(), "text 1000000000. x\n")
+    check("text\n    ```\n", Options.prettier(), "text\n    ```\n")
+    check("- text\n      ```\n", Options.prettier(), "- text ```\n")
+    check("text\n    ***\n", Options.prettier(), "text\n    ***\n")
+    check("- text\n      ***\n", Options.prettier(), "- text ***\n")
+    check("text\n    <div>\n", Options.prettier(), "text\n    <div>\n")
+    check("- text\n      <div>\n", Options.prettier(), "- text <div>\n")
+    check("text\n    <!-- c -->\n", Options.prettier(), "text\n    <!-- c -->\n")
+    check("- text\n      <!-- c -->\n", Options.prettier(), "- text <!-- c -->\n")
+    check("text\n    <span>\n", Options.prettier(), "text\n<span>\n")
+    check("text\n    plain\n", Options.prettier(), "text\nplain\n")
+    check("text\n    ===\n\nmore\n    -\n", Options.prettier(), "text\n\\===\n\nmore\n\\-\n")
+    check("> a\n    > b\n", Options.prettier(), "> a > b\n")
+    check("- a\n      - b\n", Options.prettier(), "- a - b\n")
+}
+
+test "keeps html indents" {
+    check("  <div>\n\n  </div>\n", Options.prettier(), "  <div>\n\n  </div>\n")
+    check("- a\n\n   <details>\n", Options.prettier(), "- a\n\n   <details>\n")
+    check(">  <p>\n", Options.prettier(), ">  <p>\n")
+    check("   <!-- c -->\n", Options.prettier(), "   <!-- c -->\n")
+    check("1.  a\n\n   <img>\n", Options.prettier(), "1.  a\n\n   <img>\n")
+    check("1.  a\n\n   <img>\n", Options.preserve(), "1. a\n\n<img>\n")
+}
+
+test "writes destinations and titles like prettier" {
+    check("[a](u 'single')\n", Options.prettier(), "[a](u \"single\")\n")
+    check("[b](u (paren))\n", Options.prettier(), "[b](u \"paren\")\n")
+    check("[c](u 'say \"hi\"')\n", Options.prettier(), "[c](u 'say \"hi\"')\n")
+    check("[d](u \"a \\\"b\\\" 'c'\")\n", Options.prettier(), "[d](u (a \"b\" 'c'))\n")
+    check("[e](<a b>) [f](<a)b>) [g](a\\_b) [h](a&amp;b) [i]()\n", Options.prettier(), "[e](<a b>) [f](<a)b>) [g](a_b) [h](a&b) [i](<>)\n")
+    check("[j](<z>) [k](a\n'x')\n", Options.prettier(), "[j](z) [k](a \"x\")\n")
+    check("![alt  *x*](i 't') ![](<>)\n", Options.prettier(), "![alt  *x*](i \"t\") ![](<>)\n")
+    check("[g  *h*][G  H]\n\n[G  H]: /g\n", Options.prettier(), "[g _h_][G H]\n\n[G H]: /g\n")
+    check("[a]: /x 'title'\n[b  c]:\n  /y\n  \"z\"\n[d]: <a b> (t)\n", Options.prettier(), "[a]: /x \"title\"\n[b c]: /y \"z\"\n[d]: <a b> \"t\"\n")
+}
+
+test "squashes labels like prettier" {
+    check("[ a  b ]: /x\n\n![ a  b ][]\n\n![ a\n  b ]\n\n![alt  x][ a  b ]\n\n[t][ a  b ]\n", Options.prettier(), "[ a b ]: /x\n\n![ a b ][]\n\n![ a b ]\n\n![alt  x][ a b ]\n\n[t][ a b ]\n")
+}
+
+test "keeps destinations that would read differently" {
+    check("[a](a\\(b)\n", Options.prettier(), "[a](a\\(b)\n")
+    check("[a](a\\\\b)\n", Options.prettier(), "[a](a\\\\b)\n")
+    check("[a](\\&amp;)\n", Options.prettier(), "[a](\\&amp;)\n")
+    check("[a](<a<b>)\n", Options.prettier(), "[a](<a<b>)\n")
+    check("[a](u \"\\&amp;\")\n", Options.prettier(), "[a](u \"\\&amp;\")\n")
+}
+
+test "keeps escaped backslashes" {
+    check("a \\\\&NewLine; b\n", Options.prettier(), "a \\\\&NewLine; b\n")
+    check("a \\\\\\* b\n", Options.prettier(), "a \\\\\\* b\n")
+}
+
+test "caps list numbers" {
+    check("999999998. a\n999999998. b\n999999998. c\n", Options.prettier(), "999999998. a\n999999999. b\n999999999. c\n")
+}
+
+test "widens lists before indented code" {
+    check(" -    one\n\n     two\n", Options.prettier(), " -    one\n\n     two\n")
+    check("1.   a\n\n    code\n", Options.prettier(), "1.   a\n\n    code\n")
+    check("1. a\n    1. b\n100. c\n\n    code\n", Options.prettier(), "1.   a\n     1. b\n2.   c\n\n    code\n")
+    check("- x\n  1.  y\n", Options.prettier(), "- x\n  1.  y\n")
+}
+
+test "starts footnotes like prettier" {
+    check("x[^1][^2][^3][^4][^5]\n\n[^1]: one line\n\n[^2]: two\n    lines\n\n[^3]: ```\n    code\n    ```\n\n[^4]: - a\n    - b\n\n[^5]: > q\n", Options.prettier(), "x[^1][^2][^3][^4][^5]\n\n[^1]: one line\n\n[^2]:\n    two\n    lines\n\n[^3]:\n    ```\n    code\n    ```\n\n[^4]:\n    - a\n    - b\n\n[^5]: > q\n")
+    check("x[^1][^2]\n\n[^1]: aaa bbb ccc ddd eee fff ggg hhh\n\n[^2]: aaa bbb ccc ddd eee fff ggg hhh\n\n    second\n", Options { width: 20, ..Options.prettier() }, "x[^1][^2]\n\n[^1]: aaa bbb ccc ddd eee fff ggg hhh\n\n[^2]:\n    aaa bbb ccc ddd eee fff ggg hhh\n\n    second\n")
+    check("x[^1][^2]\n\n[^1]: aaa bbb ccc ddd eee fff ggg hhh\n\n[^2]: aaa bbb ccc ddd eee fff ggg hhh\n\n    second\n", Options { width: 20, wrap: .Never, ..Options.prettier() }, "x[^1][^2]\n\n[^1]: aaa bbb ccc ddd eee fff ggg hhh\n\n[^2]:\n    aaa bbb ccc ddd eee fff ggg hhh\n\n    second\n")
+    check("x[^1][^2]\n\n[^1]: aaa bbb ccc ddd eee fff ggg hhh\n\n[^2]: aaa bbb ccc ddd eee fff ggg hhh\n\n    second\n", Options { width: 20, wrap: .Always, ..Options.prettier() }, "x[^1][^2]\n\n[^1]:\n    aaa bbb ccc ddd\n    eee fff ggg hhh\n\n[^2]:\n    aaa bbb ccc ddd\n    eee fff ggg hhh\n\n    second\n")
+    check("x[^1]\n\n[^1]: two\n    lines\n", Options { width: 20, wrap: .Always, ..Options.prettier() }, "x[^1]\n\n[^1]: two lines\n")
+    check("x[^1]\n\n[^1]: one\\\n    two\n", Options { width: 20, wrap: .Never, ..Options.prettier() }, "x[^1]\n\n[^1]: one\\\ntwo\n")
+    check("x[^1]\n\n[^1]: one\n    two  \n    three\n", Options { width: 20, wrap: .Never, ..Options.prettier() }, "x[^1]\n\n[^1]: one two  \nthree\n")
+    check("> x[^1]\n>\n> [^1]: one\\\n>     two\n", Options { width: 20, wrap: .Never, ..Options.prettier() }, "> x[^1]\n>\n> [^1]: one\\\n> two\n")
+}
+
+test "lays out liquid like prettier" {
+    check("{{< callout warning >}}\n##### Link\n", Options.prettier(), "{{< callout warning >}}\n##### Link\n")
+    check("{{< callout warning >}}\n##### Link\n", Options.preserve(), "{{< callout warning >}}\n##### Link\n")
+    check("{{< example >}}\n<button type=\"button\">\n  Single toggle\n</button>\n{{< /example >}}\n", Options.prettier(), "{{< example >}}\n<button type=\"button\">\n  Single toggle\n</button>\n{{< /example >}}\n")
+    check("{{< example >}}\n<button type=\"button\">\n  Single toggle\n</button>\n{{< /example >}}\n", Options.preserve(), "{{< example >}}\n<button type=\"button\">\n  Single toggle\n</button>\n{{< /example >}}\n")
+    check("- a\n{{- end -}}\n{{< /x >}}\n", Options.prettier(), "- a\n{{- end -}}\n{{< /x >}}\n")
+    check("- a\n{{- end -}}\n{{< /x >}}\n", Options.preserve(), "- a\n{{- end -}}\n{{< /x >}}\n")
+    check("> q\n{{< /highlight >}}\n", Options.prettier(), "> q\n{{< /highlight >}}\n")
+    check("> q\n{{< /highlight >}}\n", Options.preserve(), "> q\n{{< /highlight >}}\n")
+    check("{{< markdown >}}\n{% for x in y %}\n- a\n- b\n{{- end -}}\n", Options.prettier(), "{{< markdown >}}\n{% for x in y %}\n- a\n- b\n{{- end -}}\n")
+    check("{{< markdown >}}\n{% for x in y %}\n- a\n- b\n{{- end -}}\n", Options.preserve(), "{{< markdown >}}\n{% for x in y %}\n- a\n- b\n{{- end -}}\n")
+    check("# h\n{{ x }}\ntext\n", Options.prettier(), "# h\n{{ x }}\ntext\n")
+    check("# h\n{{ x }}\ntext\n", Options.preserve(), "# h\n{{ x }}\ntext\n")
+    check("1. a\n{{< /markdown >}}\n</div>\n", Options.prettier(), "1. a\n{{< /markdown >}}\n</div>\n")
+    check("1. a\n{{< /markdown >}}\n</div>\n", Options.preserve(), "1. a\n{{< /markdown >}}\n</div>\n")
+    check("- b\n{{ x }}\n# h\n", Options.prettier(), "- b\n{{ x }}\n# h\n")
+    check("- b\n{{ x }}\n# h\n", Options.preserve(), "- b\n{{ x }}\n# h\n")
+    check("a {{ y }} b\n  c\n\n- a\n{{ x }} y\n", Options.prettier(), "a {{ y }} b\nc\n\n- a\n  {{ x }} y\n")
+    check("{{< a >}}\n{{- b }}\nc\nd\n- e\n", Options { wrap: .Never, ..Options.prettier() }, "{{< a >}}\n{{- b }}\nc d\n\n- e\n")
+    check("{{< example >}}\n<button type=\"button\">\n  Single toggle\n</button>\n{{< /example >}}\n", Options { width: 20, wrap: .Always, ..Options.prettier() }, "{{< example >}}\n<button type=\"button\">\n  Single toggle\n</button>\n{{< /example >}}\n")
+    check("{{< example >}}\n<button type=\"button\">\n  Single toggle\n</button>\n{{< /example >}}\n", Options { width: 20, wrap: .Never, ..Options.prettier() }, "{{< example >}}\n<button type=\"button\">\n  Single toggle\n</button>\n{{< /example >}}\n")
+    check("{{- range (index $$a) }}\nx {{ if or a b }} y\n", Options { width: 12, wrap: .Always, ..Options.prettier() }, "{{- range (index $$a) }}\nx\n{{ if or a b }}\ny\n")
+}
+
+test "keeps repeated definitions" {
+    check("x [a] [b]\n\n[a]: /one\n[a]: /two 't'\n[b]: /b\n[b]:\n  /dup\n\ny\n\n> [c]: /c\n> [c]: /d\n\n[a]: /three\n", Options.prettier(), "x [a] [b]\n\n[a]: /one\n[a]: /two \"t\"\n[b]: /b\n[b]: /dup\n\ny\n\n> [c]: /c\n> [c]: /d\n\n[a]: /three\n")
+    check("- a ([b])\n\n  [b]: /b\n", Options.prettier(), "- a ([b])\n\n  [b]: /b\n")
+    check("[a]: /1\n\n- x [a]\n\n[a]: /2\n", Options.prettier(), "[a]: /1\n\n- x [a]\n\n[a]: /2\n")
+    check("- x [b]\n  y\n\n[b]: /b\n", Options.prettier(), "- x [b]\n  y\n\n[b]: /b\n")
+}
+
+test "keeps liquid tags as written" {
+    check("{{ foo\n\nbar   baz\n\nqux }}\n", Options.prettier(), "{{ foo\n\nbar   baz\n\nqux }}\n")
+    check("{% liquid\n if user\n    x  y\n%}\n", Options.prettier(), "{% liquid\n if user\n    x  y\n%}\n")
+    check("{{ a  b }}  c   d\n", Options.prettier(), "{{ a  b }} c d\n")
+    check("a {% if  x %}   b\n", Options.prettier(), "a {% if  x %} b\n")
+    check("x {{ a   b\n", Options.prettier(), "x {{ a b\n")
+}
+
+test "quotes and nesting" {
+    check(">a\n>\n>b\n", Options.prettier(), "> a\n>\n> b\n")
+    check("> - a\n>   > b\n", Options.prettier(), "> - a\n>   > b\n")
+}
+
+test "keeps front matter" {
+    check("---\na:   1\n---\n# x\n", Options.prettier(), "---\na:   1\n---\n\n# x\n")
+    check("+++\na = 1\n+++\nx\n", Options.prettier(), "+++\na = 1\n+++\n\nx\n")
+    check("---yaml\na: 1\n...\nx\n", Options.prettier(), "---yaml\na: 1\n...\n\nx\n")
+    check("---\n---\nx\n", Options.prettier(), "---\n---\n\nx\n")
+}
+
+test "reads front matter only at the start" {
+    check("x\n\n---\na: 1\n---\n", Options.prettier(), "x\n\n---\n\na: 1\n---\n")
+    check("3. a\n\n   ---\n   **P**\n---\n", Options.prettier(), "3. a\n\n   ***\n\n   **P**\n\n---\n")
+}
+
+test "wraps paragraphs" {
+    check("one two three\nfour five six seven\n", Options { width: 14, wrap: .Always, ..Options.prettier() }, "one two three\nfour five six\nseven\n")
+    check("one two three\nfour five six seven\n", Options { wrap: .Never, ..Options.prettier() }, "one two three four five six seven\n")
+    check("- one\n  two\n", Options { wrap: .Never, ..Options.prettier() }, "- one two\n")
+    check("one\\\ntwo\n", Options { wrap: .Never, ..Options.prettier() }, "one\\\ntwo\n")
+    check("- a:\n   <details>\n     <x>\n\n     - b\n", Options { wrap: .Never, ..Options.prettier() }, "- a:\n   <details>\n     <x>\n\n  - b\n")
+}
+
+test "keeps inline html and code when wrapping" {
+    check("a <span\n  title=\"x\n  y\">b</span> c d e f\n\n- a <span\n    title=\"x\">b</span> c\n", Options { width: 20, wrap: .Always, ..Options.prettier() }, "a <span\n  title=\"x\n  y\">b</span> c d e\nf\n\n- a <span\n    title=\"x\">b</span> c\n")
+    check("a <span\n  title=\"x\">b</span> cccccccccccccccccccccccccc d\n", Options { width: 20, wrap: .Always, ..Options.prettier() }, "a <span\n  title=\"x\">b</span> cccccccccccccccccccccccccc\nd\n")
+    check("aaaaaaaaaaaaaaaaaa <span\n  title=\"x\">b</span> c d\n", Options { width: 20, wrap: .Always, ..Options.prettier() }, "aaaaaaaaaaaaaaaaaa\n<span\n  title=\"x\">b</span> c\nd\n")
+    check("> a `code\n>     span` b\n", Options { wrap: .Never, ..Options.prettier() }, "> a `code     span` b\n")
+}
+
+test "wraps like prettier" {
+    check("Please read and follow our [Code of Conduct][coc] now.\n\n[coc]: /c\n", Options { width: 24, wrap: .Always, ..Options.prettier() }, "Please read and follow\nour [Code of\nConduct][coc] now.\n\n[coc]: /c\n")
+    check("Read the [inline link text](https://x.y/z) now please.\n", Options { width: 24, wrap: .Always, ..Options.prettier() }, "Read the\n[inline link text](https://x.y/z)\nnow please.\n")
+    check("One two three <kbd>help</kbd> four five six seven.\n", Options { width: 24, wrap: .Always, ..Options.prettier() }, "One two three\n<kbd>help</kbd> four\nfive six seven.\n")
+    check("One two three four <div>x</div> five six.\n", Options { width: 24, wrap: .Always, ..Options.prettier() }, "One two three\nfour <div>x</div> five\nsix.\n")
+    check("Arend, mgechev and 不肖・高橋 more words here.\n", Options { width: 24, wrap: .Always, ..Options.prettier() }, "Arend, mgechev\nand 不肖・高橋 more\nwords here.\n")
+    check("aaa bbb 한국어 단어 ccc ddd eee.\n", Options { width: 24, wrap: .Always, ..Options.prettier() }, "aaa bbb 한국어 단어 ccc\nddd eee.\n")
+}
+
+test "breaks long definitions when wrapping" {
+    check("[a]: /short\n[long-label]: https://example.com/a/long/url \"And a title\"\n[b]: https://example.com/a/long/url/without/title\n\n- x [a]\n\n  [c]: https://example.com/inside/an/item \"Title\"\n", Options { width: 30, wrap: .Always, ..Options.prettier() }, "[a]: /short\n[long-label]:\n  https://example.com/a/long/url\n  \"And a title\"\n[b]:\n  https://example.com/a/long/url/without/title\n\n- x [a]\n\n  [c]:\n    https://example.com/inside/an/item\n    \"Title\"\n")
+}
+
+test "joins chinese and japanese lines like prettier" {
+    check("モード: 探索、調査、学習\nフォーカス: 行動の前に理解する\n\n（エラー修正以外）\n❌ パフォーマンス\n\n日本語の文\nEnglish words\n\nEnglish words\n日本語の文\n\nテキスト(\n注意)\n\n한국어\n日本語\n\nReactコンポーネント\nフック\n\nこれは English と\nTextの文\n", Options { wrap: .Never, ..Options.prettier() }, "モード: 探索、調査、学習フォーカス: 行動の前に理解する\n\n（エラー修正以外）❌ パフォーマンス\n\n日本語の文 English words\n\nEnglish words 日本語の文\n\nテキスト( 注意)\n\n한국어 日本語\n\nReactコンポーネントフック\n\nこれは English と Textの文\n")
+    check("[ウィ\nキペディア]\n\n[ウィ キペディア]: /w\n", Options { wrap: .Never, ..Options.prettier() }, "[ウィ\nキペディア]\n\n[ウィ キペディア]: /w\n")
+}
+
+test "keeps wiki links like prettier" {
+    check("aaa bbb [[ wiki link here ]] ccc ddd eee\n\nkind: ok [[1,2],3]\n[[x]]  and   more words to wrap here\n\nfoo [[a]] bar   baz\nqux\n\n\\[[not a link]] text that is long enough\n\nalt ![x [[y]]](z) and some text ]]\nend\n", Options { width: 12, wrap: .Always, ..Options.prettier() }, "aaa bbb\n[[ wiki link here ]]\nccc ddd eee\n\nkind: ok [[1,2],3]\n[[x]]  and   more words to wrap here\n\nfoo [[a]]\nbar baz qux\n\n\\[[not a link]] text that is long enough\n\nalt\n![x [[y]]](z)\nand some\ntext ]] end\n")
+}
+
+test "breaks beside markup in chinese and japanese like prettier" {
+    check("请检查差异，如果没有差异请检查 `git log --oneline` 文件。\n\n**完了です！**\nこれで十三のエージェントにアクセスできます。\n\n- **缺少 `While`** — 当 `While` 更合适时使用了 `stateIn(scope)`\n\n有关最佳实践，请查阅 [官方文档](https://e.com/a) 和 [论坛](https://e.com/b)。\n\n这是 *强调* 的文字和一些很长的内容需要换行处理。\n", Options { width: 30, wrap: .Always, ..Options.prettier() }, "请检查差异，如果没有差异请检查\n`git log --oneline` 文件。\n\n**完了です！**\nこれで十三のエージェントにアクセスできます。\n\n- **缺少 `While`** — 当\n  `While` 更合适时使用了\n  `stateIn(scope)`\n\n有关最佳实践，请查阅\n[官方文档](https://e.com/a) 和\n[论坛](https://e.com/b)。\n\n这是 _强调_\n的文字和一些很长的内容需要换行处理。\n")
+}
+
+test "never wraps into a block" {
+    check("aaaa - b\n", Options { width: 5, wrap: .Always, ..Options.prettier() }, "aaaa -\nb\n")
+    check("aaaa # b\n", Options { width: 5, wrap: .Always, ..Options.prettier() }, "aaaa #\nb\n")
+    check("aaaa 1. b\n", Options { width: 5, wrap: .Always, ..Options.prettier() }, "aaaa 1.\nb\n")
+}
+
+test "ignores the next block" {
+    check("<!-- prettier-ignore -->\n|a|b|\n|-|-|\n\n* x\n", Options.prettier(), "<!-- prettier-ignore -->\n|a|b|\n|-|-|\n\n- x\n")
+    check("<!-- tidy-ignore -->\n* x\n\n* y\n", Options.preserve(), "<!-- tidy-ignore -->\n* x\n\n* y\n")
+}
+
+test "ignores blocks in quotes" {
+    check("> <!-- prettier-ignore -->\n> - a\n>   b\n> \n\n> c\n", Options.prettier(), "> <!-- prettier-ignore -->\n> - a\n>   b\n\n> c\n")
+}
+
+test "ignores ranges" {
+    check("<!-- prettier-ignore-start -->\n* a\n\n\n* b\n<!-- prettier-ignore-end -->\n\n* c\n", Options.prettier(), "<!-- prettier-ignore-start -->\n* a\n\n\n* b\n<!-- prettier-ignore-end -->\n\n- c\n")
+}
+
+test "ignores ranges only at the top" {
+    check("> <!-- prettier-ignore-start -->\n> * a\n> <!-- prettier-ignore-end -->\n", Options.prettier(), "> <!-- prettier-ignore-start -->\n>\n> - a\n>\n> <!-- prettier-ignore-end -->\n")
+}
+
+test "ignores files" {
+    check("<!-- prettier-ignore-file -->\n* a\n", Options.prettier(), "<!-- prettier-ignore-file -->\n* a\n")
+    check("<!-- starship-ignore-file -->\n* a\n", Options { ignore: "starship-ignore", ..Options.prettier() }, "<!-- starship-ignore-file -->\n* a\n")
+}

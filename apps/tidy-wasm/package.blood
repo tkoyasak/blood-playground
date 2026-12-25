@@ -1,0 +1,10 @@
+/// `tidy-wasm`: the Markdown formatter as a WebAssembly module, with a JavaScript loader.
+Package {
+    name: "tidy-wasm"
+    version: "0.1.0"
+    src: "."
+    entry: "tidy_wasm.tidy_format"
+    deps: [Dep { name: "tidy", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["tidy_*"] }
+}

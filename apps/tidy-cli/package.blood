@@ -1,0 +1,8 @@
+/// `tidy-cli`: format Markdown from standard input, or check or rewrite files.
+Package {
+    name: "tidy-cli"
+    version: "0.1.0"
+    src: "."
+    entry: "tidy_cli.main"
+    deps: [Dep { name: "tidy", caps: [] }]
+}

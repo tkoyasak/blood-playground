@@ -1,0 +1,1157 @@
+/// The block pass: reads the text into a tree of blocks whose inline content is still raw. Ported
+/// from pulldown-cmark 0.13.6 (MIT), with tables, footnotes, strikethrough and task lists on.
+namespace tidy.cmark
+
+@derive(Copy, Eq, Show)
+pub enum Kind {
+    Root,
+    // Inline content that the inline pass still has to decide.
+    MaybeEmphasis, MaybeCode, MaybeHtml, MaybeLinkOpen, MaybeLinkClose, MaybeImage,
+    Emphasis, Strong, Strike, Code, Link, Image, FootnoteRef, Task, InlineHtml,
+    /// Text with a value of its own, such as a decoded entity.
+    Made,
+    Html, Text, Soft, Hard,
+    Paragraph, Tight, Rule, Heading, Fenced, Indented, HtmlBlock, Quote, List, Item, Footnote,
+    Table, TableHead, TableRow, TableCell,
+}
+
+/// A node of the tree. `child` and `next` are 0 for none, and what `a` and `b` hold depends on `kind`.
+@derive(Copy)
+pub struct Node { child: u64, next: u64, start: u64, end: u64, kind: Kind, a: u64, b: u64 }
+
+pub fn Node.new(kind: Kind, start: u64, end: u64, a: u64, b: u64) -> Node {
+    Node { child: 0, next: 0, start, end, kind, a, b }
+}
+
+/// A node as the tree stores it: less than half the size, for texts under 4 GiB.
+@derive(Copy)
+pub struct Slot { child: u32, next: u32, start: u32, end: u32, a: u32, b: u16, kind: Kind }
+
+pub fn Node.slot(n: Node) -> Slot {
+    Slot {
+        child: n.child.to_u32(), next: n.next.to_u32(), start: n.start.to_u32(), end: n.end.to_u32(), a: n.a.to_u32(),
+        b: n.b.to_u16(), kind: n.kind,
+    }
+}
+
+pub fn Slot.wide(n: Slot) -> Node {
+    Node {
+        child: n.child.to_u64(), next: n.next.to_u64(), start: n.start.to_u64(), end: n.end.to_u64(), kind: n.kind,
+        a: n.a.to_u64(), b: n.b.to_u64(),
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum LinkType { Inline, Reference, Collapsed, Shortcut, Autolink, Email }
+
+pub struct Link { ty: LinkType, url: Vec<u8>, title: Vec<u8> }
+
+/// A link reference definition. An empty title and none are the same to the formatter.
+pub struct Def { start: u64, end: u64, url: Vec<u8>, title: Vec<u8> }
+
+// The flags of a list, above its delimiter in `b`.
+priv const TIGHT: u64 = 256
+priv const LAST_EMPTY: u64 = 512
+
+pub struct Parser {
+    nodes: Vec<Slot>,
+    spine: Vec<u64>,
+    cur: u64,
+    begin_item: u64 = NONE,
+    blank: bool = false,
+    defs: Vec<Def>,
+    labels: Map<str, u64>,
+    feet: Set<str>,
+    texts: Texts,
+    links: Vec<Link>,
+    aligns: Vec<Vec<u8>>,
+    // The inline pass.
+    stack: Vec<Run>,
+    lower: Vec<u64>,
+    opens: Vec<Open>,
+    ticks: Vec<Ticks>,
+    tick_seen: bool = false,
+    guard: Guard = Guard {},
+    budget: u64 = 0,
+}
+
+/// Read the blocks of `s`.
+pub fn Parser.blocks(s: [u8]) -> Parser {
+    let p = Parser {
+        nodes: [Node.new(.Root, 0, 0, 0, 0).slot()], spine: [], cur: 0, defs: [], labels: Map.new<str, u64>(),
+        feet: Set.new<str>(), texts: Texts { bytes: [], ends: [0] }, links: [], aligns: [], stack: [], lower: [], opens: [], ticks: [],
+    }
+    p.budget = std.num.max(s.len, 100000)
+    p.nodes.reserve(s.len / 24)
+    let ix: u64 = 0
+    while ix < s.len { ix = block(mut p, s, ix) }
+    while p.spine.len() > 0 { p.close(ix) }
+    p.cur = if p.nodes.len() > 1 { 1 } else { 0 }
+    move p
+}
+
+fn Parser.create(mut p: Parser, n: Node) -> u64 {
+    let at = p.nodes.len()
+    p.nodes.push(n.slot())
+    at
+}
+
+fn Parser.append(mut p: Parser, n: Node) -> u64 {
+    let at = p.create(n)
+    let up = p.up()
+    if p.cur != 0 {
+        let c = p.cur
+        p.nodes[c].next = at.to_u32()
+    } else if up != 0 { p.nodes[up].child = at.to_u32() }
+    p.cur = at
+    at
+}
+
+fn Parser.text(mut p: Parser, start: u64, end: u64, escaped: bool) {
+    if end <= start { return }
+    let c = p.cur
+    if c != 0 && p.nodes[c].kind == .Text && p.nodes[c].end.to_u64() == start {
+        p.nodes[c].end = end.to_u32()
+        return
+    }
+    let _ = p.append(Node.new(.Text, start, end, 0, if escaped { 1 } else { 0 }))
+}
+
+/// Texts that aren't in the source as they are, one after the other.
+pub struct Texts { priv bytes: Vec<u8>, priv ends: Vec<u64> }
+
+pub fn Texts.at(t: Texts, i: u64) -> [u8] { t.bytes[t.ends[i]..t.ends[i + 1]] }
+
+/// Keep a text, and return its number.
+fn Parser.made(mut p: Parser, text: [u8]) -> u64 {
+    p.texts.bytes.push_bytes(text)
+    p.texts.ends.push(p.texts.bytes.len())
+    p.texts.ends.len() - 2
+}
+
+pub fn Parser.push(mut p: Parser) -> u64 {
+    let c = p.cur
+    p.spine.push(c)
+    p.cur = p.nodes[c].child.to_u64()
+    c
+}
+
+pub fn Parser.pop(mut p: Parser) -> u64 {
+    let n = p.spine.len()
+    let c = p.spine[n - 1]
+    p.spine.truncate(n - 1)
+    p.cur = c
+    c
+}
+
+/// The innermost open node, or 0.
+pub fn Parser.up(p: Parser) -> u64 {
+    let n = p.spine.len()
+    if n > 0 { p.spine[n - 1] } else { 0 }
+}
+
+pub fn Parser.in_table(p: Parser) -> bool {
+    let i = p.spine.len()
+    while i > 0 {
+        i -= 1
+        let more = match p.nodes[p.spine[i]].kind {
+            .Table => return true,
+            .TableHead | .TableRow | .TableCell => true,
+            .Emphasis | .Strong | .Strike | .Link | .Image => true,
+            _ => false,
+        }
+        if !more { return false }
+    }
+    false
+}
+
+/// Match the prefixes of the open containers, and return how many continue on this line.
+fn Parser.containers(mut p: Parser, s: [u8], mut l: Line, update: bool) -> u64 {
+    let i: u64 = 0
+    let n = p.spine.len()
+    while i < n {
+        let at = p.spine[i]
+        let node = p.nodes[at].wide()
+        let save = l
+        if node.kind == .List {
+            if update {
+                if l.at_eol(s) {
+                    if (node.b & LAST_EMPTY) != 0 && l.rem == 0 { return n }
+                    p.nodes[at].b = (node.b | LAST_EMPTY).to_u16()
+                } else if (node.b & LAST_EMPTY) != 0 { p.nodes[at].b = (node.b - LAST_EMPTY).to_u16() }
+            }
+        } else if node.kind == .Quote {
+            let _ = l.space(s, 3)
+            if !l.quote(s) {
+                l = save
+                break
+            }
+        } else if node.kind == .Item || node.kind == .Footnote {
+            let indent: u64 = if node.kind == .Item { node.a } else { 4 }
+            if !l.space(s, indent) && !l.at_eol(s) {
+                l = save
+                break
+            }
+        }
+        i += 1
+    }
+    let j = i
+    while j < n {
+        let at = p.spine[j]
+        let node = p.nodes[at].wide()
+        if node.kind == .List && (node.b & LAST_EMPTY) != 0 { p.nodes[at].b = (node.b - LAST_EMPTY).to_u16() }
+        j += 1
+    }
+    i
+}
+
+/// The length of the container prefix at `at`.
+fn Parser.skip(mut p: Parser, s: [u8], at: u64) -> u64 {
+    let l = Line.at(at)
+    let _ = p.containers(s, mut l, false)
+    l.ix - at
+}
+
+fn Parser.close(mut p: Parser, at: u64) {
+    let c = p.pop()
+    p.nodes[c].end = at.to_u32()
+    if p.nodes[c].kind == .List && (p.nodes[c].b.to_u64() & TIGHT) != 0 {
+        let item = p.nodes[c].child.to_u64()
+        while item != 0 {
+            let n = p.nodes[item].child.to_u64()
+            while n != 0 {
+                if p.nodes[n].kind == .Paragraph { p.nodes[n].kind = .Tight }
+                n = p.nodes[n].next.to_u64()
+            }
+            item = p.nodes[item].next.to_u64()
+        }
+        p.begin_item = NONE
+    }
+}
+
+fn Parser.loosen(mut p: Parser, list: u64) {
+    let b = p.nodes[list].b.to_u64()
+    if (b & TIGHT) != 0 { p.nodes[list].b = (b - TIGHT).to_u16() }
+}
+
+fn Parser.finish_list(mut p: Parser, at: u64) {
+    p.finish_item()
+    let up = p.up()
+    if up != 0 && p.nodes[up].kind == .List { p.close(at) }
+    if p.blank {
+        let n = p.spine.len()
+        if n >= 2 {
+            let g = p.spine[n - 2]
+            if p.nodes[g].kind == .List { p.loosen(g) }
+        }
+        p.blank = false
+    }
+}
+
+fn Parser.finish_item(mut p: Parser) {
+    if p.begin_item != NONE && p.blank {
+        let up = p.up()
+        if up != 0 && p.nodes[up].kind == .Item {
+            let at = p.begin_item
+            p.close(at)
+        }
+    }
+    p.begin_item = NONE
+}
+
+fn Parser.continue_list(mut p: Parser, start: u64, ch: u8, number: u64) {
+    p.finish_item()
+    let up = p.up()
+    if up != 0 {
+        if p.nodes[up].kind == .List && p.nodes[up].b.to_u64() % 256 == ch.to_u64() {
+            if p.blank {
+                p.loosen(up)
+                p.blank = false
+            }
+            return
+        }
+        p.finish_list(start)
+    }
+    let _ = p.append(Node.new(.List, start, 0, number, ch.to_u64() | TIGHT))
+    let _ = p.push()
+    p.blank = false
+}
+
+/// Read one block at `from`, and return where the next one starts.
+fn block(mut p: Parser, s: [u8], from: u64) -> u64 {
+    let start = from
+    let l = Line.at(start)
+    let matched = p.containers(s, mut l, true)
+    while p.spine.len() > matched { p.close(start) }
+    while true {
+        let save = l
+        let outer = l.upto(s, 4)
+        if outer >= 4 {
+            l = save
+            break
+        }
+        let at = l.ix
+        let foot = footnote(mut p, s, at)
+        if foot != 0 {
+            start = at + foot
+            l = Line.at(start)
+            continue
+        }
+        if l.marker(s, outer) is .Some(marker) {
+            let after = l.ix
+            p.continue_list(at - outer, marker.ch, marker.start)
+            let _ = p.append(Node.new(.Item, at - outer, after, marker.indent, 0))
+            let _ = p.push()
+            let rest = blank_line(s, after)
+            if rest != NONE {
+                p.begin_item = after + rest
+                return after + rest
+            }
+            let task = l.task(s)
+            if task != 0 {
+                let mark = Node.new(.Task, after, l.ix, task - 1, 0)
+                let rest = blank_line(s, l.ix)
+                if rest != NONE {
+                    let _ = p.append(mark)
+                    p.begin_item = mark.end + rest
+                    return mark.end + rest
+                }
+                l.all(s)
+                return paragraph(mut p, s, l.ix, mark)
+            }
+        } else if l.quote(s) {
+            p.finish_list(start)
+            let _ = p.append(Node.new(.Quote, at, 0, 0, 0))
+            let _ = p.push()
+        } else {
+            l = save
+            break
+        }
+    }
+
+    let empty = blank_line(s, l.ix)
+    if empty != NONE {
+        let up = p.up()
+        if up == 0 { p.blank = true }
+        else if p.nodes[up].kind == .Item && p.begin_item != NONE {
+            p.blank = true
+            p.nodes[up].a = 0
+        } else if p.nodes[up].kind != .Quote { p.blank = true }
+        return l.ix + empty
+    }
+
+    let rem = l.rem
+    let indent = l.upto(s, 4)
+    if indent == 4 {
+        p.finish_list(start)
+        return indented(mut p, s, l.ix, l.rem)
+    }
+    let ix = l.ix
+    if s[ix] == '<' {
+        let end = html_end(s, ix + 1)
+        if end != 0 || html_type_6(s, ix + 1) || html_type_7(mut p, s, ix) {
+            p.finish_list(start)
+            return html_block(mut p, s, ix, end, std.num.max(rem, indent))
+        }
+    }
+    let (rule, length) = hrule(s, ix)
+    if rule {
+        p.finish_list(start)
+        let _ = p.append(Node.new(.Rule, ix, ix + length, 0, 0))
+        return ix + length
+    }
+    let level = atx(s, ix)
+    if level != 0 {
+        p.finish_list(start)
+        return atx_heading(mut p, s, ix, level)
+    }
+    let fence = code_fence(s, ix)
+    if fence != 0 {
+        p.finish_list(start)
+        return fenced(mut p, s, ix, indent, fence)
+    }
+    while true {
+        let n = definition(mut p, s, l.ix)
+        if n == 0 { break }
+        let ix = l.ix + n
+        let rest = blank_line(s, ix)
+        if rest == NONE {
+            p.finish_list(start)
+            return ix
+        }
+        ix = ix + rest
+        let next = Line.at(ix)
+        let depth = p.containers(s, mut next, false)
+        let inside = depth == p.spine.len()
+        if (!next.space(s, 4) && interrupts(mut p, s, next.ix, inside)) || blank_line(s, next.ix) != NONE {
+            p.finish_list(start)
+            return ix
+        }
+        next.all(s)
+        l = next
+        start = ix
+    }
+    paragraph(mut p, s, l.ix, Node.new(.Root, 0, 0, 0, 0))
+}
+
+fn paragraph(mut p: Parser, s: [u8], start: u64, task: Node) -> u64 {
+    p.finish_list(start)
+    let node = p.append(Node.new(.Paragraph, start, 0, 0, 0))
+    let _ = p.push()
+    if task.kind == .Task { let _ = p.append(task) }
+    let ix = start
+    while true {
+        let (next, brk) = line(mut p, s, ix, if ix == start { .Scan } else { .Off })
+        if brk.kind == .Table {
+            let cols = p.aligns[brk.a].len()
+            p.nodes[node].kind = .Table
+            p.nodes[node].a = brk.a.to_u32()
+            p.nodes[node].child = 0
+            let _ = p.pop()
+            let _ = p.push()
+            let end = table(mut p, s, cols, ix, next)
+            if end != NONE { return end }
+        }
+        ix = next
+        let l = Line.at(ix)
+        let depth = p.containers(s, mut l, false)
+        let inside = depth == p.spine.len()
+        let slash = if brk.kind == .Hard && brk.b == 1 && s[brk.start] == '\\' { brk.start } else { NONE }
+        if !l.space(s, 4) {
+            if inside {
+                let (n, level) = setext(s, l.ix)
+                if level != 0 {
+                    if p.cur != 0 {
+                        let c = p.cur
+                        let end = p.nodes[c].end.to_u64()
+                        let from = p.nodes[p.up()].start.to_u64()
+                        if slash == NONE { end = end - spaces_before(s, std.num.min(from, end), end) }
+                        p.nodes[c].end = end.to_u32()
+                    }
+                    p.nodes[node].kind = .Heading
+                    p.nodes[node].a = level.to_u32()
+                    if slash != NONE { p.text(slash, slash + 1, false) }
+                    p.close(l.ix + n)
+                    return l.ix + n
+                }
+            }
+            if interrupts(mut p, s, l.ix, inside) {
+                if slash != NONE { p.text(slash, slash + 1, false) }
+                break
+            }
+        }
+        l.all(s)
+        if l.at_eol(s) {
+            if slash != NONE { p.text(slash, slash + 1, false) }
+            break
+        }
+        ix = l.ix
+        if brk.kind != .Root { let _ = p.append(brk) }
+    }
+    p.close(ix)
+    ix
+}
+
+@derive(Copy, Eq)
+enum Mode { Scan, Active, Off }
+
+/// The bytes that can mean something in inline content, ``\n\r!&*<[\]_`|~``, for `find_stop_nibble`: `c`
+/// is one if `INLINE_LOW[c % 16] & INLINE_HIGH[c / 16]` isn't 0.
+priv const INLINE_LOW: [u8; 16] = [16, 2, 0, 0, 0, 0, 2, 0, 0, 0, 3, 8, 44, 9, 32, 8]
+priv const INLINE_HIGH: [u8; 16] = [1, 0, 2, 4, 0, 8, 16, 32, 0, 0, 0, 0, 0, 0, 0, 0]
+
+/// Read one line of inline content into nodes: where it ends, and the break after it.
+fn line(mut p: Parser, s: [u8], start: u64, mode: Mode) -> (u64, Node) {
+    let none = Node.new(.Root, 0, 0, 0, 0)
+    let pipes: u64 = 0
+    let last_pipe = start
+    let begin = start
+    let escaped = false
+    let ix = start
+    let active = mode == .Active
+    while ix < s.len {
+        ix = std.bytes.find_stop_nibble(s, ix, s.len, INLINE_LOW, INLINE_HIGH)
+        if ix >= s.len { break }
+        let c = s[ix]
+        if c == '\n' || c == '\r' {
+            if active { break }
+            let end = ix + eol(s, ix)
+            let slashes: u64 = 0
+            while ix > slashes && s[ix - 1 - slashes] == '\\' { slashes += 1 }
+            if slashes % 2 == 1 && end < s.len {
+                p.text(begin, ix - 1, escaped)
+                return (end, Node.new(.Hard, ix - 1, end, 0, 1))
+            }
+            if mode == .Scan && pipes > 0 {
+                let l = Line.at(end)
+                let depth = p.containers(s, mut l, false)
+                if depth == p.spine.len() {
+                    let (n, cols) = table_head(s, l.ix)
+                    if n > 0 && cols.len() == header_cols(s, pipes, start, last_pipe) {
+                        p.aligns.push(move cols)
+                        return (l.ix + n, Node.new(.Table, ix, l.ix + n, p.aligns.len() - 1, 0))
+                    }
+                }
+            }
+            let trailing = spaces_before(s, 0, ix)
+            if trailing >= 2 {
+                p.text(begin, ix - trailing, escaped)
+                return (end, Node.new(.Hard, ix - trailing, end, 0, 0))
+            }
+            p.text(begin, ix - trailing, escaped)
+            return (end, Node.new(.Soft, ix, end, 0, 0))
+        }
+        if c == '\\' {
+            if ix + 1 < s.len && punct(s[ix + 1]) {
+                p.text(begin, ix, escaped)
+                let next = s[ix + 1]
+                if next == '`' {
+                    let count = run(s, ix + 1, '`')
+                    let _ = p.append(Node.new(.MaybeCode, ix + 1, ix + 1 + count, count, 1))
+                    begin = ix + 1 + count
+                    escaped = false
+                    ix = ix + count
+                } else if next == '|' && active {
+                    begin = ix + 1
+                    escaped = false
+                    ix += 1
+                } else if next == '\\' && active && is(s, ix + 2, '|') {
+                    begin = ix + 2
+                    escaped = true
+                    ix += 2
+                } else {
+                    begin = ix + 1
+                    escaped = true
+                    ix += 1
+                }
+            }
+        } else if c == '*' || c == '_' || c == '~' {
+            let count = run(s, ix, c)
+            let (open, shut) = flank(s, start, ix, count, active)
+            if (open || shut) && (c != '~' || count <= 2) {
+                p.text(begin, ix, escaped)
+                escaped = false
+                let flags: u64 = (if open { 1 } else { 0 }) + (if shut { 2 } else { 0 })
+                for i in 0..count {
+                    let _ = p.append(Node.new(.MaybeEmphasis, ix + i, ix + i + 1, count - i, flags))
+                }
+                begin = ix + count
+            }
+            ix = ix + count - 1
+        } else if c == '`' {
+            p.text(begin, ix, escaped)
+            escaped = false
+            let count = run(s, ix, '`')
+            let _ = p.append(Node.new(.MaybeCode, ix, ix + count, count, 0))
+            begin = ix + count
+            ix = ix + count - 1
+        } else if c == '<' {
+            if !is(s, ix + 1, '\\') {
+                p.text(begin, ix, escaped)
+                escaped = false
+                let _ = p.append(Node.new(.MaybeHtml, ix, ix + 1, 0, 0))
+                begin = ix + 1
+            }
+        } else if c == '!' {
+            if is(s, ix + 1, '[') {
+                p.text(begin, ix, escaped)
+                escaped = false
+                let _ = p.append(Node.new(.MaybeImage, ix, ix + 2, 0, 0))
+                begin = ix + 2
+                ix += 1
+            }
+        } else if c == '[' || c == ']' {
+            p.text(begin, ix, escaped)
+            escaped = false
+            let _ = p.append(Node.new(if c == '[' { .MaybeLinkOpen } else { .MaybeLinkClose }, ix, ix + 1, 0, 1))
+            begin = ix + 1
+        } else if c == '&' {
+            let (n, value) = entity(s, ix)
+            if n > 0 {
+                p.text(begin, ix, escaped)
+                escaped = false
+                let text = p.made(value)
+                let _ = p.append(Node.new(.Made, ix, ix + n, text, 0))
+                begin = ix + n
+                ix = ix + n - 1
+            }
+        } else if c == '|' {
+            if ix == 0 || s[ix - 1] != '\\' {
+                if active { break }
+                last_pipe = ix
+                pipes += 1
+            }
+        }
+        ix += 1
+    }
+    if begin <= ix { p.text(begin, ix - spaces_before(s, begin, ix), escaped) }
+    (ix, none)
+}
+
+/// Whether the delimiter run of `n` at `ix` can open and can close emphasis.
+fn flank(s: [u8], start: u64, ix: u64, n: u64, active: bool) -> (bool, bool) {
+    let c = s[ix]
+    let last = ix + n >= s.len
+    let next: u32 = if last { 32 } else {
+        let (cp, _) = scalar(s, ix + n)
+        cp
+    }
+    let next_white = unicode_white(next)
+    let next_punct = unicode_punct(next)
+    if ix == start { return (!last && !next_white, false) }
+    let prev = scalar_before(s, ix)
+    let prev_white = unicode_white(prev)
+    let prev_punct = unicode_punct(prev)
+    // In a table a pipe is the edge of the cell.
+    let edge = active && s[ix - 1] == '|' && !(ix - start >= 2 && s[ix - 2] == '\\')
+    let open = if last || next_white { false }
+        else if edge { true }
+        else if active && next == 124 { false }
+        else if c == '*' && !next_punct { true }
+        else if c == '~' && n > 1 { true }
+        else if c == '~' && prev == 126 && !next_punct { true }
+        else { prev_white || prev_punct }
+    let shut = if prev_white { false }
+        else if last { true }
+        else if edge { false }
+        else if active && next == 124 { true }
+        else if (c == '*' || (c == '~' && n > 1)) && !prev_punct { true }
+        else if c == '~' && prev == 126 { true }
+        else { next_white || next_punct }
+    (open, shut)
+}
+
+fn header_cols(s: [u8], pipes: u64, start: u64, last_pipe: u64) -> u64 {
+    let n = if is(s, start + spaces(s, start), '|') { pipes - 1 } else { pipes }
+    if blank_line(s, last_pipe + 1) != NONE { n } else { n + 1 }
+}
+
+fn table(mut p: Parser, s: [u8], cols: u64, head: u64, body: u64) -> u64 {
+    let filled: u64 = 0
+    let (end, row) = table_row(mut p, s, head, cols, mut filled)
+    if end == NONE { return NONE }
+    p.nodes[row].kind = .TableHead
+    let ix = body
+    while true {
+        let l = Line.at(ix)
+        if p.containers(s, mut l, false) != p.spine.len() { break }
+        l.all(s)
+        if interrupts_plain(mut p, s, l.ix, true) { break }
+        let (end, _) = table_row(mut p, s, l.ix, cols, mut filled)
+        if end == NONE { break }
+        ix = end
+    }
+    p.close(ix)
+    ix
+}
+
+fn table_row(mut p: Parser, s: [u8], from: u64, cols: u64, mut filled: u64) -> (u64, u64) {
+    let ix = from
+    let cells: u64 = 0
+    let last: u64 = 0
+    let old = p.cur
+    let row = p.append(Node.new(.TableRow, ix, 0, 0, 0))
+    let _ = p.push()
+    while true {
+        if is(s, ix, '|') { ix += 1 }
+        let start = ix
+        ix = ix + spaces(s, ix)
+        let end = eol(s, ix)
+        if end != NONE {
+            ix = ix + end
+            break
+        }
+        let cell = p.append(Node.new(.TableCell, start, ix, 0, 0))
+        let _ = p.push()
+        let (next, _) = line(mut p, s, ix, .Active)
+        p.nodes[cell].end = next.to_u32()
+        let _ = p.pop()
+        ix = next
+        cells += 1
+        if cells == cols { last = cell }
+    }
+    if old != 0 && cells == 0 {
+        p.close(ix)
+        p.nodes[old].next = 0
+        return (NONE, 0)
+    }
+    while cells < cols {
+        if filled >= 262144 { return (NONE, 0) }
+        filled += 1
+        let _ = p.append(Node.new(.TableCell, ix, ix, 0, 0))
+        cells += 1
+    }
+    if last != 0 { p.nodes[last].next = 0 }
+    p.close(ix)
+    (ix, row)
+}
+
+/// Whether the HTML at `ix` is a complete tag alone on its line, the seventh kind.
+fn html_type_7(mut p: Parser, s: [u8], ix: u64) -> bool {
+    let end = tag(mut p, s, ix, false)
+    end != NONE && blank_line(s, end) != NONE
+}
+
+/// The end of the open or closing tag at `at`, or `NONE`. Line breaks are allowed only when `inline`.
+fn tag(mut p: Parser, s: [u8], at: u64, inline: bool) -> u64 {
+    let shut = is(s, at + 1, '/')
+    let i = if shut { at + 2 } else { at + 1 }
+    if i >= s.len || !alpha(s[i]) { return NONE }
+    while i < s.len && (alnum(s[i]) || s[i] == '-') { i += 1 }
+    if !shut {
+        while true {
+            let old = i
+            if i < s.len { i = tag_space(mut p, s, i, inline) }
+            if i == NONE || i >= s.len { return NONE }
+            if s[i] == '/' || s[i] == '>' { break }
+            if old == i { return NONE }
+            i = attribute(mut p, s, i, inline)
+            if i == NONE { return NONE }
+        }
+    }
+    i = i + spaces(s, i)
+    if !shut && is(s, i, '/') { i += 1 }
+    if is(s, i, '>') { i + 1 } else { NONE }
+}
+
+fn tag_space(mut p: Parser, s: [u8], from: u64, inline: bool) -> u64 {
+    let i = from
+    while i < s.len && white(s[i]) {
+        let end = eol(s, i)
+        if end == NONE { i += 1 } else {
+            if !inline { return NONE }
+            i = i + end
+            i = i + p.skip(s, i)
+        }
+    }
+    i
+}
+
+fn attribute(mut p: Parser, s: [u8], from: u64, inline: bool) -> u64 {
+    let i = from
+    if !alpha(s[i]) && s[i] != '_' && s[i] != ':' { return NONE }
+    i += 1
+    while i < s.len && (alnum(s[i]) || s[i] == '_' || s[i] == '.' || s[i] == ':' || s[i] == '-') { i += 1 }
+    let after = i
+    i = tag_space(mut p, s, i, inline)
+    if i == NONE { return NONE }
+    if !is(s, i, '=') { return after }
+    i = tag_space(mut p, s, i + 1, inline)
+    if i == NONE || i >= s.len { return NONE }
+    let q = s[i]
+    if q == '"' || q == '\'' {
+        i += 1
+        while i < s.len {
+            if s[i] == q { return i + 1 }
+            let end = eol(s, i)
+            if end == NONE { i += 1 } else {
+                if !inline { return NONE }
+                i = i + end
+                i = i + p.skip(s, i)
+            }
+        }
+        return NONE
+    }
+    let value = i
+    while i < s.len && s[i] != '\'' && s[i] != '"' && s[i] != ' ' && s[i] != '=' && s[i] != '>' && s[i] != '<'
+        && s[i] != '`' && s[i] != '\n' && s[i] != '\r' { i += 1 }
+    if i == value { NONE } else { i }
+}
+
+/// An HTML block. One of kinds 1 to 5 runs to the line with its `end`, and the others to a blank line.
+fn html_block(mut p: Parser, s: [u8], start: u64, end: u64, indent: u64) -> u64 {
+    let _ = p.append(Node.new(.HtmlBlock, start, 0, 0, 0))
+    let _ = p.push()
+    let closer = html_closer(end)
+    let ix = start
+    let pad = indent
+    let stop = start
+    while true {
+        let from = ix
+        ix = next_line(s, ix)
+        p.pad(from, pad)
+        if ix - from >= 2 && s[ix - 2] == '\r' {
+            let _ = p.append(Node.new(.Html, from, ix - 2, 0, 0))
+            let _ = p.append(Node.new(.Html, ix - 1, ix, 0, 0))
+        } else { let _ = p.append(Node.new(.Html, from, ix, 0, 0)) }
+        let l = Line.at(ix)
+        let depth = p.containers(s, mut l, false)
+        stop = ix
+        if depth < p.spine.len() { break }
+        if end != 0 {
+            if find(s, from, ix, closer) != NONE { break }
+            if l.ix == s.len {
+                stop = l.ix
+                break
+            }
+        } else {
+            if l.at_eol(s) { break }
+            if blank_line(s, l.ix) != NONE {
+                stop = l.ix
+                break
+            }
+        }
+        ix = l.ix
+        pad = l.rem
+    }
+    p.close(stop)
+    ix
+}
+
+/// The columns of a tab that a container used in part, as text before a line of code or HTML.
+fn Parser.pad(mut p: Parser, at: u64, columns: u64) {
+    if columns == 0 { return }
+    let text: Vec<u8> = []
+    for _ in 0..columns { text.push(' ') }
+    let id = p.made(text)
+    let _ = p.append(Node.new(.Made, at, at, id, 0))
+}
+
+fn Parser.code(mut p: Parser, s: [u8], from: u64, to: u64, pad: u64) {
+    p.pad(from, pad)
+    if to >= 2 && s[to - 2] == '\r' {
+        p.text(from, to - 2, false)
+        p.text(to - 1, to, false)
+    } else { p.text(from, to, false) }
+}
+
+fn indented(mut p: Parser, s: [u8], start: u64, rem: u64) -> u64 {
+    let _ = p.append(Node.new(.Indented, start, 0, 0, 0))
+    let _ = p.push()
+    p.blank = false
+    let last: u64 = 0
+    let end: u64 = 0
+    let ix = start
+    let pad = rem
+    while true {
+        let from = ix
+        ix = next_line(s, ix)
+        p.code(s, from, ix, pad)
+        if !p.blank {
+            last = p.cur
+            end = ix
+        }
+        let l = Line.at(ix)
+        let depth = p.containers(s, mut l, false)
+        if depth < p.spine.len() || !(l.space(s, 4) || l.at_eol(s)) { break }
+        if l.ix == s.len { break }
+        ix = l.ix
+        pad = l.rem
+        p.blank = blank_line(s, ix) != NONE
+    }
+    if last != 0 {
+        p.nodes[last].next = 0
+        p.nodes[last].end = end.to_u32()
+    }
+    p.close(end)
+    ix
+}
+
+fn fenced(mut p: Parser, s: [u8], start: u64, indent: u64, n: u64) -> u64 {
+    let from = start + n
+    from = from + spaces(s, from)
+    let ix = next_line(s, from)
+    let to = ix
+    while to > from && white(s[to - 1]) { to -= 1 }
+    let info = p.made(unescape(s[from..to], p.in_table()))
+    let _ = p.append(Node.new(.Fenced, start, 0, info, 0))
+    let _ = p.push()
+    while true {
+        let l = Line.at(ix)
+        let depth = p.containers(s, mut l, false)
+        if depth < p.spine.len() {
+            p.close(ix)
+            return ix
+        }
+        let _ = l.space(s, indent)
+        let shut = l
+        if !shut.space(s, 4 - indent) {
+            let end = closing_fence(s, shut.ix, s[start], n)
+            if end != NONE {
+                p.close(end)
+                let rest = blank_line(s, end)
+                return if rest == NONE { end } else { end + rest }
+            }
+        }
+        let next = next_line(s, l.ix)
+        p.code(s, l.ix, next, l.rem)
+        ix = next
+    }
+    ix
+}
+
+fn atx_heading(mut p: Parser, s: [u8], start: u64, level: u64) -> u64 {
+    let heading = p.append(Node.new(.Heading, start, 0, level, 0))
+    let ix = start + level
+    let end = eol(s, ix)
+    if end != NONE {
+        p.nodes[heading].end = (ix + end).to_u32()
+        return ix + end
+    }
+    ix = ix + spaces(s, ix)
+    let from = ix
+    let _ = p.push()
+    let (next, brk) = line(mut p, s, ix, .Off)
+    if brk.kind == .Hard && brk.b == 1 { p.text(brk.start, brk.end, false) }
+    p.nodes[heading].end = next.to_u32()
+    if p.cur != 0 {
+        let limit = next
+        while limit > from && (s[limit - 1] == '\n' || s[limit - 1] == '\r' || s[limit - 1] == ' ') { limit -= 1 }
+        let closer = limit
+        while closer > from && s[closer - 1] == '#' { closer -= 1 }
+        if closer == from { limit = from } else {
+            let before = closer
+            while before > from && s[before - 1] == ' ' { before -= 1 }
+            if before < closer { limit = before }
+        }
+        let c = p.cur
+        p.nodes[c].end = limit.to_u32()
+        if limit == from {
+            let up = p.pop()
+            p.nodes.truncate(p.nodes.len() - 1)
+            p.nodes[up].child = 0
+            return next
+        }
+    }
+    let _ = p.pop()
+    next
+}
+
+/// Open the footnote definition at `at` and return the length of its marker, or 0.
+fn footnote(mut p: Parser, s: [u8], at: u64) -> u64 {
+    if !has(s, at, "[^") { return 0 }
+    let (n, label) = label_rest(mut p, s, at + 2, .Never)
+    if n == NONE { return 0 }
+    for c in label { if c == '\r' || c == '\n' { return 0 } }
+    let i = at + 2 + n
+    if !is(s, i, ':') { return 0 }
+    i += 1
+    p.finish_list(at)
+    let up = p.up()
+    if up != 0 && p.nodes[up].kind == .Footnote { p.close(at) }
+    i = i + spaces(s, i)
+    let _ = p.feet.insert(fold(label))
+    let id = p.made(label)
+    let _ = p.append(Node.new(.Footnote, at, 0, id, 0))
+    let _ = p.push()
+    i - at
+}
+
+/// What a line break inside a link label does.
+@derive(Copy, Eq)
+enum Breaks {
+    Never,
+    /// Continue unless the next line starts a block, while blocks are read.
+    Block,
+    /// Skip the container prefix, once blocks are known.
+    Inline,
+}
+
+/// Read a label after its `[`: the length through its `]`, or `NONE`, and the label.
+fn label_rest(mut p: Parser, s: [u8], at: u64, breaks: Breaks) -> (u64, Vec<u8>) {
+    let label: Vec<u8> = []
+    let none: Vec<u8> = []
+    let table = p.in_table()
+    let blank = true
+    let count: u64 = 0
+    let ix = at
+    while true {
+        if count >= 1000 || ix >= s.len { return (NONE, move none) }
+        let c = s[ix]
+        if c == '[' { return (NONE, move none) }
+        if c == ']' { break }
+        if c == '|' && table && ix > at && s[ix - 1] == '\\' {
+            label.truncate(label.len() - 1)
+            label.push('|')
+            ix += 1
+            blank = false
+        } else if c == '\\' && table && is(s, ix + 1, '|') {
+            label.push('|')
+            ix += 2
+            count += 1
+            blank = false
+        } else if c == '\\' && ix + 1 >= s.len { return (NONE, move none) }
+        else if c == '\\' && punct(s[ix + 1]) {
+            label.push(c)
+            label.push(s[ix + 1])
+            ix += 2
+            count += 2
+            blank = false
+        } else if white(c) {
+            let from = ix
+            let wide: u64 = 0
+            let lines: u64 = 0
+            while ix < s.len && white(s[ix]) {
+                let end = eol(s, ix)
+                if end != NONE {
+                    lines += 1
+                    if lines > 1 || breaks == .Never { return (NONE, move none) }
+                    ix = ix + end
+                    let skip = label_break(mut p, s, ix, breaks)
+                    if skip == NONE { return (NONE, move none) }
+                    ix = ix + skip
+                    wide += 2
+                } else {
+                    wide = wide + (if s[ix] == ' ' { 1 } else { 2 })
+                    ix += 1
+                }
+            }
+            label.push(' ')
+            count = count + (if wide > 1 { ix - from } else { 1 })
+        } else {
+            label.push(c)
+            blank = false
+            ix += 1
+            if c >= 128 { count += 1 }
+        }
+    }
+    if blank { return (NONE, move none) }
+    let from: u64 = 0
+    let to = label.len()
+    while from < to && label[from] == ' ' { from += 1 }
+    while to > from && label[to - 1] == ' ' { to -= 1 }
+    (ix + 1 - at, label[from..to].to_vec())
+}
+
+fn label_break(mut p: Parser, s: [u8], at: u64, breaks: Breaks) -> u64 {
+    if breaks == .Inline { return p.skip(s, at) }
+    let l = Line.at(at)
+    let inside = p.containers(s, mut l, false) == p.spine.len()
+    if l.space(s, 4) { return l.ix - at }
+    let (_, level) = setext(s, l.ix)
+    if interrupts(mut p, s, l.ix, inside) || (inside && level != 0) { NONE } else { l.ix - at }
+}
+
+/// Read the link reference definition at `at`, and return its length, or 0.
+fn definition(mut p: Parser, s: [u8], at: u64) -> u64 {
+    if !is(s, at, '[') { return 0 }
+    let (n, label) = label_rest(mut p, s, at + 1, .Block)
+    if n == NONE { return 0 }
+    let i = at + 1 + n
+    if !is(s, i, ':') { return 0 }
+    let (from, _) = definition_space(mut p, s, i + 1)
+    if from == NONE { return 0 }
+    let (length, a, b) = link_dest(s, from)
+    if length == NONE || length == 0 { return 0 }
+    let table = p.in_table()
+    let url = unescape(s[a..b], table)
+    let end = from + length
+    let title: Vec<u8> = []
+    let (next, lines) = definition_space(mut p, s, end)
+    if next != NONE {
+        let breaks = if end == s.len { lines + 1 } else { lines }
+        if next == end && breaks == 0 { return 0 }
+        if breaks <= 1 {
+            let (stop, text) = definition_title(mut p, s, next)
+            if stop != NONE && blank_line(s, stop) != NONE {
+                title = unescape(text, table)
+                end = stop
+            } else if breaks == 0 { return 0 }
+        }
+    }
+    let key = fold(label)
+    if !p.labels.contains(key) {
+        p.labels.insert(move key, p.defs.len())
+        p.defs.push(Def { start: at, end, url: move url, title: move title })
+    }
+    end - at
+}
+
+/// Skip space in a definition with at most one line break: where it ends, or `NONE`, and the breaks.
+fn definition_space(mut p: Parser, s: [u8], from: u64) -> (u64, u64) {
+    let i = from
+    let lines: u64 = 0
+    while true {
+        i = i + spaces(s, i)
+        let end = eol(s, i)
+        if end == NONE { break }
+        i = i + end
+        lines += 1
+        if lines > 1 { return (NONE, 0) }
+        let l = Line.at(i)
+        let inside = p.containers(s, mut l, false) == p.spine.len()
+        if !l.space(s, 4) {
+            let (_, level) = setext(s, l.ix)
+            if interrupts(mut p, s, l.ix, inside) || level != 0 { return (NONE, 0) }
+        }
+        i = l.ix
+    }
+    (i, lines)
+}
+
+fn definition_title(mut p: Parser, s: [u8], at: u64) -> (u64, Vec<u8>) {
+    let out: Vec<u8> = []
+    if at >= s.len { return (NONE, move out) }
+    let open = s[at]
+    if open != '"' && open != '\'' && open != '(' { return (NONE, move out) }
+    let shut: u8 = if open == '(' { ')' } else { open }
+    let i = at + 1
+    while i < s.len {
+        let c = s[i]
+        if c == '(' && shut == ')' { break }
+        if c == shut { return (i + 1, move out) }
+        if c == '\n' || c == '\r' {
+            out.push('\n')
+            i = i + eol(s, i)
+            let l = Line.at(i)
+            let inside = p.containers(s, mut l, false) == p.spine.len()
+            if !l.space(s, 4) {
+                let (_, level) = setext(s, l.ix)
+                if interrupts(mut p, s, l.ix, inside) || level != 0 { break }
+            }
+            l.all(s)
+            i = l.ix
+            if blank_line(s, i) != NONE { break }
+            continue
+        }
+        out.push(c)
+        i += 1
+        if c == '\\' && i < s.len && s[i] != '\r' && s[i] != '\n' {
+            out.push(s[i])
+            i += 1
+        }
+    }
+    (NONE, move out)
+}
+
+/// Whether the line at `at` starts a block that ends a paragraph.
+fn interrupts(mut p: Parser, s: [u8], at: u64, inside: bool) -> bool {
+    if interrupts_plain(mut p, s, at, inside) { return true }
+    if !is(s, at, '|') { return false }
+    let pipes: u64 = 0
+    let last = at
+    let escaped = false
+    let i = at
+    while i < s.len && s[i] != '\n' && s[i] != '\r' {
+        if s[i] == '|' && !escaped {
+            pipes += 1
+            last = i
+        }
+        escaped = s[i] == '\\'
+        i += 1
+    }
+    if i >= s.len { return false }
+    let l = Line.at(i + eol(s, i))
+    if p.containers(s, mut l, false) != p.spine.len() { return false }
+    let (n, cols) = table_head(s, l.ix)
+    n != 0 && cols.len() == header_cols(s, pipes, at, last)
+}
+
+fn interrupts_plain(mut p: Parser, s: [u8], at: u64, inside: bool) -> bool {
+    if eol(s, at) != NONE { return true }
+    let c = s[at]
+    if alpha(c) { return false }
+    let (rule, _) = hrule(s, at)
+    if rule || atx(s, at) != 0 || code_fence(s, at) != 0 || c == '>' { return true }
+    let (n, mark, number) = list_item(s, at)
+    if n != 0 {
+        if !inside || p.in_table() { return true }
+        if (mark == '*' || mark == '-' || mark == '+' || number == 1) && blank_line(s, at + n) == NONE { return true }
+    }
+    if c == '<' && (html_end(s, at + 1) != 0 || html_type_6(s, at + 1)) { return true }
+    if has(s, at, "[^") {
+        let (n, _) = label_rest(mut p, s, at + 2, .Never)
+        return n != NONE && is(s, at + 2 + n, ':')
+    }
+    false
+}

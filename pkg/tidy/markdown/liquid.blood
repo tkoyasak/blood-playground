@@ -1,0 +1,194 @@
+/// Liquid and Hugo tags, and wiki links: syntax that Prettier's parser knows and CommonMark doesn't.
+namespace tidy.markdown
+
+/// Write a soft line break at `at` before the line whose content starts at `next`. A line that would open
+/// a block without its indent joins this one. Prettier reads a Liquid tag alone on a line as a block,
+/// which its neighbours follow here without changing how CommonMark reads them.
+fn Writer.soft(mut w: Writer, s: [u8], at: u64, next: u64) {
+    let top = w.containers.len() == 0
+    let text = s[next..line_end(s, next)]
+    let fix: Fix = if escaped(s, next) { .Fine } else { interrupts(text) }
+    if top && (w.held != 0 || fix == .Keep) {
+        w.newline()
+        w.write(s[line_start(s, next)..next])
+        return
+    }
+    if fix == .Join || fix == .Keep {
+        w.atom(" ")
+        return
+    }
+    w.newline()
+    if fix == .Escape {
+        w.write("\\")
+        return
+    }
+    if w.liquid_html(s, at, next) {
+        w.raw = next
+        return
+    }
+    let tag = liquid(text)
+    w.lazy = !top && next > 0 && s[next - 1] == '\n' && (w.lazy || tag)
+    w.bare = w.lazy
+    w.stray = w.lazy && tag
+}
+
+/// The text from `at` to `end` with each run of spaces collapsed, except inside a Liquid tag. A tag can
+/// stay open across lines and paragraphs, but only if its closer comes later.
+fn Writer.guarded(mut w: Writer, s: [u8], at: u64, end: u64) -> Vec<u8> {
+    let t = s[0..end]
+    if w.held == 0 && tidy.cmark.seek(t, at, '{') >= end { return collapse(t[at..end]) }
+    let out: Vec<u8> = []
+    let i = at
+    while i < end {
+        if w.held != 0 {
+            let found = seek(t, i, closer(w.held))
+            if found == NONE {
+                out.push_bytes(t[i..end])
+                break
+            }
+            out.push_bytes(t[i..found + 2])
+            i = found + 2
+            w.held = 0
+            continue
+        }
+        let found = i
+        while found + 1 < end && !(t[found] == '{' && (t[found + 1] == '{' || t[found + 1] == '%')) { found += 1 }
+        if found + 1 >= end {
+            out.push_bytes(collapse(t[i..end]))
+            break
+        }
+        out.push_bytes(collapse(t[i..found]))
+        out.push_bytes(t[found..found + 2])
+        i = found + 2
+        let kind: u64 = if t[found + 1] == '{' { 1 } else { 2 }
+        if w.closes(s, kind, i) { w.held = kind }
+    }
+    move out
+}
+
+/// Whether the closer of `kind` comes at or after `from`. The next one found, or that none is left, is
+/// kept, so each part of the source is searched once.
+fn Writer.closes(mut w: Writer, s: [u8], kind: u64, from: u64) -> bool {
+    let known = w.closers[kind]
+    if known != NONE && known >= from { return true }
+    if known == NONE && w.searched[kind] <= from { return false }
+    let found = seek(s, from, closer(kind))
+    w.closers[kind] = found
+    w.searched[kind] = from
+    found != NONE
+}
+
+/// The line that ends at `at`, without its container prefix.
+fn current(s: [u8], at: u64) -> [u8] { unquote(s[line_start(s, at)..at]) }
+
+/// Whether the line at `next` would start an HTML block after the Liquid line that ends at `at`.
+fn Writer.liquid_html(w: Writer, s: [u8], at: u64, next: u64) -> bool {
+    w.marks.len() == 0 && !w.link.on && starts_html(s[next..line_end(s, next)]) && liquid(current(s, at))
+}
+
+/// Whether the paragraph ending at `end` ends with a Liquid line.
+fn ends_liquid(s: [u8], end: u64) -> bool {
+    let t = trim_end(s[0..end])
+    liquid(current(t, t.len))
+}
+
+/// Read the paragraph ahead for wiki links, which never break, and for whether its text stays as written:
+/// when it has `[[` and a later `]]` or wiki link, which filling could join into a link.
+fn Writer.scan_wiki(mut w: Writer, d: tidy.cmark.Doc, s: [u8], e: tidy.cmark.Event) {
+    w.wiki_on = seek(s[0..e.end], e.start, "[[") != NONE
+    if !w.wiki_on { return }
+    w.wiki.clear()
+    w.wiki_raw = false
+    w.wiki_open = false
+    let from = NONE
+    let to: u64 = 0
+    let images: u64 = 0
+    let depth: u64 = 0
+    let i = w.at
+    while i < d.count() {
+        let v = d.event(i)
+        i += 1
+        if images == 0 && (v.kind == .Text || v.kind == .Made || v.kind == .Soft) {
+            if from == NONE { from = v.start }
+            to = v.end
+            continue
+        }
+        if from != NONE {
+            w.wiki_run(s, from, to)
+            from = NONE
+        }
+        if v.op == .Start { if v.kind == .Image { images += 1 } else { depth += 1 } }
+        else if v.op == .End {
+            if v.kind == .Image { images -= 1 } else {
+                if depth == 0 { break }
+                depth -= 1
+            }
+        }
+    }
+}
+
+fn Writer.wiki_run(mut w: Writer, s: [u8], from: u64, to: u64) {
+    let at = from
+    while true {
+        let link = wiki_link(s, at, to)
+        if link.start == NONE { break }
+        w.wiki_seen(s[at..link.start])
+        if w.wiki_open { w.wiki_raw = true }
+        at = link.end
+        w.wiki.push(link)
+    }
+    w.wiki_seen(s[at..to])
+}
+
+fn Writer.wiki_seen(mut w: Writer, t: [u8]) {
+    if seek(t, 0, "[[") != NONE { w.wiki_open = true }
+    if w.wiki_open && seek(t, 0, "]]") != NONE { w.wiki_raw = true }
+}
+
+/// The first wiki link between `from` and `to`, or one at `NONE`.
+fn wiki_link(s: [u8], from: u64, to: u64) -> Range {
+    let none = Range { start: NONE, end: 0 }
+    let t = s[0..to]
+    let at = from
+    while true {
+        let start = seek(t, at, "[[")
+        if start == NONE { return none }
+        at = start + 1
+        if escaped(s, start) { continue }
+        let i = start + 2
+        let filled = false
+        while i < to && t[i] != ']' && t[i] != '\n' && t[i] != '\r' {
+            if !blankish(t[i]) { filled = true }
+            i += 1
+        }
+        if i >= to { return none }
+        if filled && tidy.cmark.has(t, i, "]]") { return Range { start, end: i + 2 } }
+    }
+    none
+}
+
+/// Write the text from `at` to `end` if it is in a paragraph with wiki links: as written, or with each
+/// link whole. Returns whether it was written.
+fn Writer.wiki_text(mut w: Writer, s: [u8], at: u64, end: u64) -> bool {
+    if !w.wiki_on { return false }
+    if w.wiki_raw {
+        w.atom(s[at..end])
+        return true
+    }
+    let i = at
+    let any = false
+    for k in 0..w.wiki.len() {
+        let link = w.wiki[k]
+        if link.start >= end || link.end <= at { continue }
+        any = true
+        let from = std.num.max(link.start, at)
+        let to = std.num.min(link.end, end)
+        if i < from { w.words(s, i, from) }
+        let piece = s[from..to].to_vec()
+        if w.options.wrap != .Preserve { for c in mut piece { if c == '\t' { c = ' ' } } }
+        w.atom(piece)
+        i = to
+    }
+    if any && i < end { w.words(s, i, end) }
+    any
+}
