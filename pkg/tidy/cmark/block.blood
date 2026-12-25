@@ -71,6 +71,8 @@ pub struct Parser {
     texts: Texts,
     links: Vec<Link>,
     aligns: Vec<Vec<u8>>,
+    /// Nothing before this in the block can take in a backtick: no `<`, `]` or open code span.
+    clear: bool = false,
     // The inline pass.
     stack: Vec<Run>,
     lower: Vec<u64>,
@@ -111,13 +113,17 @@ fn Parser.create(mut p: Parser, n: Node) -> u64 {
     at
 }
 
-fn Parser.append(mut p: Parser, n: Node) -> u64 {
-    let at = p.create(n)
-    let up = p.up()
-    if p.cur != 0 {
-        let c = p.cur
-        p.nodes[c].next = at.to_u32()
-    } else if up != 0 { p.nodes[up].child = at.to_u32() }
+fn Parser.append(mut p: Parser, n: Node) -> u64 { p.join(n.slot()) }
+
+@inline(always)
+fn Parser.join(mut p: Parser, n: Slot) -> u64 {
+    let at = p.nodes.len()
+    p.nodes.push(n)
+    let c = p.cur
+    if c != 0 { p.nodes[c].next = at.to_u32() } else {
+        let up = p.up()
+        if up != 0 { p.nodes[up].child = at.to_u32() }
+    }
     p.cur = at
     at
 }
@@ -160,6 +166,7 @@ pub fn Parser.pop(mut p: Parser) -> u64 {
 }
 
 /// The innermost open node, or 0.
+@inline
 pub fn Parser.up(p: Parser) -> u64 {
     let n = p.spine.len()
     if n > 0 { p.spine[n - 1] } else { 0 }
@@ -299,6 +306,7 @@ fn block(mut p: Parser, s: [u8], from: u64) -> u64 {
     let matched = p.containers(s, mut l, true)
     while p.spine.len() > matched { p.close(start) }
     while true {
+        if plain(s, l.ix) { return paragraph(mut p, s, l.ix, Node.new(.Root, 0, 0, 0, 0)) }
         let save = l
         let outer = l.upto(s, 4)
         if outer >= 4 {
@@ -414,13 +422,14 @@ fn paragraph(mut p: Parser, s: [u8], start: u64, task: Node) -> u64 {
     let node = p.append(Node.new(.Paragraph, start, 0, 0, 0))
     let _ = p.push()
     if task.kind == .Task { let _ = p.append(task) }
+    p.clear = true
     let ix = start
     while true {
         let (next, brk) = line(mut p, s, ix, if ix == start { .Scan } else { .Off })
         if brk.kind == .Table {
             let cols = p.aligns[brk.a].len()
             p.nodes[node].kind = .Table
-            p.nodes[node].a = brk.a.to_u32()
+            p.nodes[node].a = brk.a
             p.nodes[node].child = 0
             let _ = p.pop()
             let _ = p.push()
@@ -428,10 +437,19 @@ fn paragraph(mut p: Parser, s: [u8], start: u64, task: Node) -> u64 {
             if end != NONE { return end }
         }
         ix = next
+        if p.spine.len() == 1 && plain(s, ix) {
+            if brk.kind != .Root { let _ = p.join(brk) }
+            continue
+        }
         let l = Line.at(ix)
         let depth = p.containers(s, mut l, false)
         let inside = depth == p.spine.len()
-        let slash = if brk.kind == .Hard && brk.b == 1 && s[brk.start] == '\\' { brk.start } else { NONE }
+        if plain(s, l.ix) {
+            ix = l.ix
+            if brk.kind != .Root { let _ = p.join(brk) }
+            continue
+        }
+        let slash = if brk.kind == .Hard && brk.b == 1 && s[brk.start] == '\\' { brk.start.to_u64() } else { NONE }
         if !l.space(s, 4) {
             if inside {
                 let (n, level) = setext(s, l.ix)
@@ -461,7 +479,7 @@ fn paragraph(mut p: Parser, s: [u8], start: u64, task: Node) -> u64 {
             break
         }
         ix = l.ix
-        if brk.kind != .Root { let _ = p.append(brk) }
+        if brk.kind != .Root { let _ = p.join(brk) }
     }
     p.close(ix)
     ix
@@ -476,8 +494,8 @@ priv const INLINE_LOW: [u8; 16] = [16, 2, 0, 0, 0, 0, 2, 0, 0, 0, 3, 8, 44, 9, 3
 priv const INLINE_HIGH: [u8; 16] = [1, 0, 2, 4, 0, 8, 16, 32, 0, 0, 0, 0, 0, 0, 0, 0]
 
 /// Read one line of inline content into nodes: where it ends, and the break after it.
-fn line(mut p: Parser, s: [u8], start: u64, mode: Mode) -> (u64, Node) {
-    let none = Node.new(.Root, 0, 0, 0, 0)
+fn line(mut p: Parser, s: [u8], start: u64, mode: Mode) -> (u64, Slot) {
+    let none = Node.new(.Root, 0, 0, 0, 0).slot()
     let pipes: u64 = 0
     let last_pipe = start
     let begin = start
@@ -495,7 +513,7 @@ fn line(mut p: Parser, s: [u8], start: u64, mode: Mode) -> (u64, Node) {
             while ix > slashes && s[ix - 1 - slashes] == '\\' { slashes += 1 }
             if slashes % 2 == 1 && end < s.len {
                 p.text(begin, ix - 1, escaped)
-                return (end, Node.new(.Hard, ix - 1, end, 0, 1))
+                return (end, Node.new(.Hard, ix - 1, end, 0, 1).slot())
             }
             if mode == .Scan && pipes > 0 {
                 let l = Line.at(end)
@@ -504,25 +522,26 @@ fn line(mut p: Parser, s: [u8], start: u64, mode: Mode) -> (u64, Node) {
                     let (n, cols) = table_head(s, l.ix)
                     if n > 0 && cols.len() == header_cols(s, pipes, start, last_pipe) {
                         p.aligns.push(move cols)
-                        return (l.ix + n, Node.new(.Table, ix, l.ix + n, p.aligns.len() - 1, 0))
+                        return (l.ix + n, Node.new(.Table, ix, l.ix + n, p.aligns.len() - 1, 0).slot())
                     }
                 }
             }
             let trailing = spaces_before(s, 0, ix)
             if trailing >= 2 {
                 p.text(begin, ix - trailing, escaped)
-                return (end, Node.new(.Hard, ix - trailing, end, 0, 0))
+                return (end, Node.new(.Hard, ix - trailing, end, 0, 0).slot())
             }
             p.text(begin, ix - trailing, escaped)
-            return (end, Node.new(.Soft, ix, end, 0, 0))
+            return (end, Node.new(.Soft, ix, end, 0, 0).slot())
         }
         if c == '\\' {
             if ix + 1 < s.len && punct(s[ix + 1]) {
-                p.text(begin, ix, escaped)
+                if begin < ix { p.text(begin, ix, escaped) }
                 let next = s[ix + 1]
                 if next == '`' {
                     let count = run(s, ix + 1, '`')
                     let _ = p.append(Node.new(.MaybeCode, ix + 1, ix + 1 + count, count, 1))
+                    p.clear = false
                     begin = ix + 1 + count
                     escaped = false
                     ix = ix + count
@@ -544,7 +563,7 @@ fn line(mut p: Parser, s: [u8], start: u64, mode: Mode) -> (u64, Node) {
             let count = run(s, ix, c)
             let (open, shut) = flank(s, start, ix, count, active)
             if (open || shut) && (c != '~' || count <= 2) {
-                p.text(begin, ix, escaped)
+                if begin < ix { p.text(begin, ix, escaped) }
                 escaped = false
                 let flags: u64 = (if open { 1 } else { 0 }) + (if shut { 2 } else { 0 })
                 for i in 0..count {
@@ -554,36 +573,47 @@ fn line(mut p: Parser, s: [u8], start: u64, mode: Mode) -> (u64, Node) {
             }
             ix = ix + count - 1
         } else if c == '`' {
-            p.text(begin, ix, escaped)
+            if begin < ix { p.text(begin, ix, escaped) }
             escaped = false
             let count = run(s, ix, '`')
+            let shut = if p.clear { closing(s, ix + count, count, mode) } else { NONE }
+            if shut != NONE {
+                let id = p.made(unpad(s[ix + count..shut]))
+                begin = shut + count
+                let _ = p.append(Node.new(.Code, ix, begin, id, 0))
+                ix = begin
+                continue
+            }
+            p.clear = false
             let _ = p.append(Node.new(.MaybeCode, ix, ix + count, count, 0))
             begin = ix + count
             ix = ix + count - 1
         } else if c == '<' {
             if !is(s, ix + 1, '\\') {
-                p.text(begin, ix, escaped)
+                if begin < ix { p.text(begin, ix, escaped) }
                 escaped = false
                 let _ = p.append(Node.new(.MaybeHtml, ix, ix + 1, 0, 0))
+                p.clear = false
                 begin = ix + 1
             }
         } else if c == '!' {
             if is(s, ix + 1, '[') {
-                p.text(begin, ix, escaped)
+                if begin < ix { p.text(begin, ix, escaped) }
                 escaped = false
                 let _ = p.append(Node.new(.MaybeImage, ix, ix + 2, 0, 0))
                 begin = ix + 2
                 ix += 1
             }
         } else if c == '[' || c == ']' {
-            p.text(begin, ix, escaped)
+            if begin < ix { p.text(begin, ix, escaped) }
             escaped = false
             let _ = p.append(Node.new(if c == '[' { .MaybeLinkOpen } else { .MaybeLinkClose }, ix, ix + 1, 0, 1))
+            if c == ']' { p.clear = false }
             begin = ix + 1
         } else if c == '&' {
             let (n, value) = entity(s, ix)
             if n > 0 {
-                p.text(begin, ix, escaped)
+                if begin < ix { p.text(begin, ix, escaped) }
                 escaped = false
                 let text = p.made(value)
                 let _ = p.append(Node.new(.Made, ix, ix + n, text, 0))
@@ -601,6 +631,30 @@ fn line(mut p: Parser, s: [u8], start: u64, mode: Mode) -> (u64, Node) {
     }
     if begin <= ix { p.text(begin, ix - spaces_before(s, begin, ix), escaped) }
     (ix, none)
+}
+
+/// Where on this line the code span opened by `n` backticks before `from` closes, or `NONE`. In what
+/// may be a table, it is also `NONE` when the span holds something a table reads differently.
+fn closing(s: [u8], from: u64, n: u64, mode: Mode) -> u64 {
+    let i = from
+    while i < s.len {
+        let c = s[i]
+        if c == '`' {
+            let count = run(s, i, '`')
+            if count == n { return i }
+            i = i + count
+            continue
+        }
+        if c == '\n' || c == '\r' || (c == '|' && mode != .Off) || (c == '\\' && mode == .Active) { break }
+        i += 1
+    }
+    NONE
+}
+
+/// The content of a code span, without the space on each side if it has both and isn't blank.
+pub fn unpad(t: [u8]) -> [u8] from { t } {
+    let n = t.len
+    if t[0] == ' ' && t[n - 1] == ' ' && !spaces_only(t) { t[1..n - 1] } else { t }
 }
 
 /// Whether the delimiter run of `n` at `ix` can open and can close emphasis.
@@ -679,6 +733,7 @@ fn table_row(mut p: Parser, s: [u8], from: u64, cols: u64) -> (u64, u64) {
         }
         let cell = p.append(Node.new(.TableCell, start, ix, 0, 0))
         let _ = p.push()
+        p.clear = true
         let (next, _) = line(mut p, s, ix, .Active)
         p.nodes[cell].end = next.to_u32()
         let _ = p.pop()
@@ -901,8 +956,9 @@ fn atx_heading(mut p: Parser, s: [u8], start: u64, level: u64) -> u64 {
     ix = ix + spaces(s, ix)
     let from = ix
     let _ = p.push()
+    p.clear = true
     let (next, brk) = line(mut p, s, ix, .Off)
-    if brk.kind == .Hard && brk.b == 1 { p.text(brk.start, brk.end, false) }
+    if brk.kind == .Hard && brk.b == 1 { p.text(brk.start.to_u64(), brk.end.to_u64(), false) }
     p.nodes[heading].end = next.to_u32()
     if p.cur != 0 {
         let limit = next

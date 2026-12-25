@@ -135,6 +135,10 @@ pub fn punct(c: u8) -> bool {
     (c >= 33 && c <= 47) || (c >= 58 && c <= 64) || (c >= 91 && c <= 96) || (c >= 123 && c <= 126)
 }
 
+/// Whether a line that starts at `at` can only be text: no block starts with a letter or a byte
+/// outside ASCII.
+pub fn plain(s: [u8], at: u64) -> bool { at < s.len && (alpha(s[at]) || s[at] >= 128) }
+
 pub fn is(s: [u8], at: u64, c: u8) -> bool { at < s.len && s[at] == c }
 
 /// Whether `s` has `word` at `at`.

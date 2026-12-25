@@ -30,9 +30,7 @@ pub struct Event { op: Op, kind: Kind, start: u64, end: u64, a: u64, b: u64 }
 @derive(Copy)
 priv struct Packed { start: u32, end: u32, a: u32, b: u16, op: Op, kind: Kind }
 
-fn Node.packed(n: Node, op: Op) -> Packed {
-    Packed { start: n.start.to_u32(), end: n.end.to_u32(), a: n.a.to_u32(), b: n.b.to_u16(), op, kind: n.kind }
-}
+fn Slot.packed(n: Slot, op: Op) -> Packed { Packed { start: n.start, end: n.end, a: n.a, b: n.b, op, kind: n.kind } }
 
 /// How many events a document has.
 pub fn Doc.count(d: Doc) -> u64 { d.events.len() }
@@ -55,20 +53,23 @@ pub fn parse(s: [u8]) -> Doc {
         if c == 0 {
             if p.spine.len() == 0 { break }
             let up = p.pop()
-            let n = p.nodes[up].wide()
-            p.cur = n.next
+            let n = p.nodes[up]
+            p.cur = n.next.to_u64()
             if n.kind != .Tight { events.push(n.packed(.End)) }
             continue
         }
-        if p.nodes[c].kind == .Tight {
+        let n = p.nodes[c]
+        if n.kind == .Tight {
             let _ = p.push()
             continue
         }
-        if undecided(p.nodes[c].kind) { inline(mut p, s) }
-        let n = p.nodes[c].wide()
+        if undecided(n.kind) {
+            inline(mut p, s)
+            n = p.nodes[c]
+        }
         let opens = holds(n.kind)
         events.push(n.packed(if opens { .Start } else { .Leaf }))
-        if opens { let _ = p.push() } else { p.cur = n.next }
+        if opens { let _ = p.push() } else { p.cur = n.next.to_u64() }
     }
     let Parser { defs, texts, links, aligns, .. } = move p
     Doc { events: move events, defs: move defs, texts: move texts, links: move links, aligns: move aligns }
@@ -91,10 +92,12 @@ fn holds(k: Kind) -> bool {
 
 fn inline(mut p: Parser, s: [u8]) {
     let first = p.cur
-    links(mut p, s)
+    let more = links(mut p, s)
     p.cur = first
-    emphasis(mut p, s)
-    p.cur = first
+    if more {
+        emphasis(mut p, s)
+        p.cur = first
+    }
 }
 
 fn Parser.plain(mut p: Parser, n: u64) {
@@ -114,8 +117,10 @@ fn Parser.link(mut p: Parser, ty: LinkType, move url: Vec<u8>, move title: Vec<u
     p.links.len() - 1
 }
 
-/// The first pass: code spans, HTML, autolinks, links, images and footnotes.
-fn links(mut p: Parser, s: [u8]) {
+/// The first pass: code spans, HTML, autolinks, links, images and footnotes. Whether it saw something
+/// for the second pass.
+fn links(mut p: Parser, s: [u8]) -> bool {
+    let more = false
     let cur = p.cur
     let prev: u64 = 0
     let t = s[0..p.nodes[p.up()].end.to_u64()]
@@ -151,6 +156,7 @@ fn links(mut p: Parser, s: [u8]) {
             }
             p.plain(at)
         } else if kind == .MaybeCode { code(mut p, s, at) }
+        else if kind == .MaybeEmphasis || kind == .Hard { more = true }
         else if kind == .MaybeLinkOpen || kind == .MaybeImage {
             p.plain(at)
             p.opens.push(Open { node: at, kind: if kind == .MaybeImage { .Image } else { .Link } })
@@ -176,6 +182,7 @@ fn links(mut p: Parser, s: [u8]) {
     p.opens.clear()
     p.ticks.clear()
     p.tick_seen = false
+    more
 }
 
 /// Try to end a link or image at the bracket `at`: the nodes to go on from, and whether the second is
@@ -421,15 +428,18 @@ fn code(mut p: Parser, s: [u8], at: u64) {
                 if n > at { hit = n }
             }
         }
-        if hit != 0 { span(mut p, s, at, hit, slash) } else { p.plain(at) }
+        if hit != 0 { span(mut p, s, at, hit, slash, true) } else { p.plain(at) }
         return
     }
     let n = p.nodes[at].next.to_u64()
+    let broken = false
     while n != 0 {
-        if p.nodes[n].kind == .MaybeCode {
+        let kind = p.nodes[n].kind
+        if kind == .Soft || kind == .Hard { broken = true }
+        else if kind == .MaybeCode {
             let count = p.nodes[n].a.to_u64()
             if count == want {
-                span(mut p, s, at, n, slash)
+                span(mut p, s, at, n, slash, broken)
                 p.ticks.clear()
                 p.tick_seen = false
                 return
@@ -456,16 +466,17 @@ fn spaces_only(t: [u8]) -> bool {
     true
 }
 
-fn span(mut p: Parser, s: [u8], open: u64, shut: u64, slash: bool) {
+/// Make the code span between two backtick runs. `broken` is whether it may hold a line break.
+fn span(mut p: Parser, s: [u8], open: u64, shut: u64, slash: bool, broken: bool) {
     let i = p.nodes[open].end.to_u64()
     let to = p.nodes[shut].start.to_u64()
     let table = p.in_table()
     let t = s[0..to]
     let from = i
-    while i < to && t[i] != '\n' && t[i] != '\r' && t[i] != '\\' { i += 1 }
+    if broken || table { while i < to && t[i] != '\n' && t[i] != '\r' && t[i] != '\\' { i += 1 } } else { i = to }
     let id = if i == to {
         // Most spans hold no line break or backslash, and are kept as they are.
-        if t[from] == ' ' && t[to - 1] == ' ' && !spaces_only(t[from..to]) { p.made(t[from + 1..to - 1]) } else { p.made(t[from..to]) }
+        p.made(unpad(t[from..to]))
     } else {
         let out = t[from..i].to_vec()
         while i < to {
@@ -479,8 +490,7 @@ fn span(mut p: Parser, s: [u8], open: u64, shut: u64, slash: bool) {
                 i += 1
             } else { out.push(c) }
         }
-        let n = out.len()
-        if out[0] == ' ' && out[n - 1] == ' ' && !spaces_only(out) { p.made(out[1..n - 1]) } else { p.made(out) }
+        p.made(unpad(out))
     }
     if slash {
         let start = p.nodes[open].start.to_u64()
@@ -547,9 +557,9 @@ fn emphasis(mut p: Parser, s: [u8]) {
     let cur = p.cur
     while cur != 0 {
         let at = cur
-        let node = p.nodes[at].wide()
-        if node.kind != .MaybeEmphasis {
-            if node.kind == .Hard && node.b == 1 && node.next == 0 {
+        let kind = p.nodes[at].kind
+        if kind != .MaybeEmphasis {
+            if kind == .Hard && p.nodes[at].b == 1 && p.nodes[at].next == 0 {
                 let id = p.made(['\\'])
                 p.nodes[at].kind = .Made
                 p.nodes[at].a = id.to_u32()
@@ -558,6 +568,7 @@ fn emphasis(mut p: Parser, s: [u8]) {
             cur = p.nodes[at].next.to_u64()
             continue
         }
+        let node = p.nodes[at].wide()
         let length = node.a
         let count = node.a
         let c = s[node.start]
