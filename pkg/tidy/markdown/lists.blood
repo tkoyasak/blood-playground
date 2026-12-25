@@ -9,7 +9,7 @@ priv const TAB: u64 = 2
 @derive(Copy)
 struct Written { number: u64, spaces: u64, column: u64 }
 
-fn written(s: [u8], at: u64) -> Written {
+fn Writer.written(mut w: Writer, s: [u8], at: u64) -> Written {
     let i = at
     while i < s.len && blankish(s[i]) { i += 1 }
     let number: u64 = 0
@@ -20,7 +20,7 @@ fn written(s: [u8], at: u64) -> Written {
     i = std.num.min(i + 1, s.len)
     let n = tidy.cmark.run(s, i, ' ')
     i = i + n
-    Written { number, spaces: n, column: if tidy.cmark.eol(s, i) != NONE { NONE } else { i - line_start(s, at) } }
+    Written { number, spaces: n, column: if tidy.cmark.eol(s, i) != NONE { NONE } else { i - w.line_from(s, at) } }
 }
 
 /// Whether an ordered list keeps its content on tab stops, Prettier's `isAligned`.
@@ -50,23 +50,12 @@ fn Writer.open_list(mut w: Writer, d: tidy.cmark.Doc, s: [u8], e: tidy.cmark.Eve
         facts = take(w.surveyed, mut w.surveyed_at, e.start)
     }
     let items: Vec<Written> = []
-    let i = w.at
-    let level: u64 = 0
-    while ordered && items.len() < 3 && i < d.count() {
-        let v = d.event(i)
-        i += 1
-        if v.op == .Start {
-            if level == 0 { items.push(written(s, v.start)) }
-            level += 1
-        } else if v.op == .End {
-            if level == 0 { break }
-            level -= 1
-        }
-    }
+    if ordered { for k in 0..facts.count { items.push(w.written(s, facts.items[k])) } }
     let n = items.len()
     let repeats = if n >= 3 && items[0].number == 0 { items[1].number == 1 && items[2].number == 1 } else { n >= 2 && items[1].number == 1 }
     let align = w.options.numbering == .Auto && facts.least == 0 && (!ordered || aligned(items))
-    for l in w.lists { if !l.aligned { align = false } }
+    // A list is only aligned inside aligned ones, so the innermost speaks for all.
+    if up > 0 && !w.lists[up - 1].aligned { align = false }
     w.lists.push(List {
         spread: false, items: 0, ordered, nth, start: if ordered { e.a } else { 1 }, repeats, aligned: align, width: 0,
         least: facts.least, firm: facts.on,
@@ -122,6 +111,17 @@ fn Writer.marker(w: Writer, s: [u8], at: u64, index: u64) -> Vec<u8> {
     }
 }
 
+/// Where the line holding `at` starts, for places that only go forward: a long line is read back once.
+fn Writer.line_from(mut w: Writer, s: [u8], at: u64) -> u64 {
+    let known = w.line.end <= at
+    let from = if known { w.line.end } else { 0 }
+    let i = at
+    while i > from && s[i - 1] != '\n' { i -= 1 }
+    if known && i == from { i = w.line.start }
+    w.line = Range { start: i, end: at }
+    i
+}
+
 /// The value surveyed for `at`, dropping those before it that were never asked for. One at `NONE` is none.
 fn take(queue: Vec<Loose>, mut from: u64, at: u64) -> Loose {
     while from < queue.len() && queue[from].at <= at {
@@ -129,7 +129,7 @@ fn take(queue: Vec<Loose>, mut from: u64, at: u64) -> Loose {
         from += 1
         if v.at == at { return v }
     }
-    Loose { at: NONE, least: 0, on: false }
+    Loose { at: NONE, least: 0, on: false, count: 0, items: [0, 0, 0] }
 }
 
 /// An item being surveyed. It is loose with a blank line between its direct children, or between it and
@@ -147,7 +147,7 @@ struct Surveyed {
 
 /// Survey the list that just started at `start`, reading ahead to its end once.
 fn Writer.survey(mut w: Writer, d: tidy.cmark.Doc, s: [u8], start: u64) {
-    let lists: Vec<Loose> = [Loose { at: start, least: 0, on: false }]
+    let lists: Vec<Loose> = [Loose { at: start, least: 0, on: false, count: 0, items: [0, 0, 0] }]
     let items: Vec<Loose> = []
     let open: Vec<Range> = [Range { start: 0, end: 0 }]
     let held: Vec<Surveyed> = []
@@ -174,10 +174,16 @@ fn Writer.survey(mut w: Writer, d: tidy.cmark.Doc, s: [u8], start: u64) {
             }
             if e.kind == .List {
                 open.push(Range { start: lists.len(), end: depth })
-                lists.push(Loose { at: e.start, least: 0, on: false })
+                lists.push(Loose { at: e.start, least: 0, on: false, count: 0, items: [0, 0, 0] })
             } else if e.kind == .Item {
+                let list = open[open.len() - 1].start
+                let n = lists[list].count
+                if n < 3 {
+                    lists[list].items[n] = e.start
+                    lists[list].count = n + 1
+                }
                 held.push(Surveyed { slot: items.len(), base: depth })
-                items.push(Loose { at: e.start, least: 0, on: false })
+                items.push(Loose { at: e.start, least: 0, on: false, count: 0, items: [0, 0, 0] })
             }
             depth += 1
         } else if e.op == .End {
@@ -249,6 +255,7 @@ enum Begins {
 /// only if it prints as one line that fits.
 fn Writer.footnote_start(w: Writer, d: tidy.cmark.Doc, s: [u8], marker: u64) -> Begins {
     let preserve = w.options.wrap == .Preserve
+    let room = less(w.options.width, w.indent() + marker)
     let depth: u64 = 0
     let children: u64 = 0
     let paragraph = false
@@ -262,12 +269,13 @@ fn Writer.footnote_start(w: Writer, d: tidy.cmark.Doc, s: [u8], marker: u64) -> 
         let opening = depth == 0 && (e.op == .Start || e.kind == .Rule)
         if opening {
             children += 1
-            if children == 1 {
-                paragraph = e.kind == .Paragraph
-                span = Range { start: e.start, end: e.end }
-            }
+            if children > 1 { break }
+            paragraph = e.kind == .Paragraph
+            span = Range { start: e.start, end: e.end }
+            // Settled early, so footnotes nested in each other aren't read to the end each time.
+            if !paragraph && !fits(s[span.start..span.end], room) { return .Below }
         }
-        let inside = children == 1 && (depth > 0 || opening)
+        let inside = depth > 0 || opening
         if e.op == .Start {
             if inside {
                 match e.kind {
@@ -292,8 +300,13 @@ fn Writer.footnote_start(w: Writer, d: tidy.cmark.Doc, s: [u8], marker: u64) -> 
     let single = children == 1 && paragraph
     if single && w.options.wrap == .Never { return .Flush }
     if single && preserve && !lines { return .Beside }
+    if lines || leaves > 1 || !fits(s[span.start..span.end], room) { .Below } else { .Beside }
+}
+
+/// Whether the words of `text` fit in `room` columns with a space between them.
+fn fits(text: [u8], room: u64) -> bool {
     let flat: u64 = 0
-    let t = trim_start(s[span.start..span.end])
+    let t = trim_start(text)
     while t.len > 0 {
         let n: u64 = 0
         while n < t.len {
@@ -302,7 +315,8 @@ fn Writer.footnote_start(w: Writer, d: tidy.cmark.Doc, s: [u8], marker: u64) -> 
             n = n + size
         }
         flat = flat + width(t[0..n]) + 1
+        if flat > room + 1 { return false }
         t = trim_start(t[n..t.len])
     }
-    if lines || leaves > 1 || less(flat, 1) > less(w.options.width, w.indent() + marker) { .Below } else { .Beside }
+    true
 }

@@ -120,8 +120,8 @@ fn formatting(tools: [u8]) -> bool {
     false
 }
 
-/// Where the `<!-- name-end -->` after `from` starts, or `NONE`.
-pub fn directive_end(s: [u8], from: u64, name: [u8]) -> u64 {
+/// Where the `<!-- name-end -->` after `from` starts, or `NONE`. The comments before it go in `read`.
+pub fn directive_end(s: [u8], from: u64, name: [u8], mut read: Vec<Range>) -> u64 {
     let at = from
     while true {
         let start = seek(s, at, "<!--")
@@ -130,8 +130,26 @@ pub fn directive_end(s: [u8], from: u64, name: [u8]) -> u64 {
         if shut == NONE { return NONE }
         if directive(s[start..shut + 3], name) == .End { return start }
         at = shut + 3
+        read.push(Range { start, end: at })
     }
     NONE
+}
+
+/// Where the ignored range that opens before `from` ends, or `NONE`. Once a search has found no end, a
+/// later one finds none either, unless it starts inside a comment that the first one read whole.
+fn Writer.ignore_end(mut w: Writer, s: [u8], from: u64) -> u64 {
+    if w.endless != NONE && from >= w.endless {
+        while w.comments_at < w.comments.len() && w.comments[w.comments_at].end <= from { w.comments_at += 1 }
+        if w.comments_at == w.comments.len() || w.comments[w.comments_at].start >= from { return NONE }
+    }
+    let read: Vec<Range> = []
+    let end = directive_end(s, from, w.options.ignore, mut read)
+    if end == NONE {
+        w.endless = from
+        w.comments = move read
+        w.comments_at = 0
+    }
+    end
 }
 
 /// Whether the file opens with `<!-- name-file -->`, after any front matter.

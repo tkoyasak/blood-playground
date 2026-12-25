@@ -100,8 +100,7 @@ pub fn Paragraph.fill(p: Paragraph, max: u64) -> Vec<Vec<u8>> {
             let word: [u8] = unit.text
             let lead = width(word[0..line_end(word, 0)])
             let over = max != NONE && (if tall != NONE { tall } else { used + 1 + lead }) > max
-            let tag = lines.len() == 0 && starts_html(line)
-            if space && over && !tag && !alone(line) {
+            if space && over && !(lines.len() == 0 && starts_html(line)) && !alone(line) {
                 lines.push(line.clone())
                 line.clear()
                 used = 0

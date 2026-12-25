@@ -151,11 +151,18 @@ fn Writer.leftovers(mut w: Writer, s: [u8], to: u64) {
     if w.cursor == NONE || w.cursor >= to { return }
     let from = w.cursor
     while from < to && tidy.cmark.seek(s[0..to], from, '[') < to {
-        let p = tidy.cmark.Parser.blocks(s[from..to])
-        if p.defs.len() == 0 { break }
-        let def = p.defs[0]
-        w.define(s, from + def.start, from + def.end, def.url, def.title)
-        from = from + def.end
+        let base = from
+        let defs = tidy.cmark.definitions(s[base..to])
+        let free = true
+        for def in defs {
+            // Each is found by reading on from the end of the one before. That gives the same as one
+            // reading of them all, except inside a list, where the indent counts.
+            if from > base && !(free && def.free) { break }
+            free = def.free
+            w.define(s, base + def.start, base + def.end, def.url, def.title)
+            from = base + def.end
+        }
+        if from == base { break }
     }
     w.cursor = to
 }

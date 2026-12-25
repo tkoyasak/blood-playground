@@ -98,6 +98,7 @@ fn Writer.scan_wiki(mut w: Writer, d: tidy.cmark.Doc, s: [u8], e: tidy.cmark.Eve
     w.wiki_on = seek(s[0..e.end], e.start, "[[") != NONE
     if !w.wiki_on { return }
     w.wiki.clear()
+    w.wiki_at = 0
     w.wiki_raw = false
     w.wiki_open = false
     let from = NONE
@@ -163,6 +164,8 @@ fn wiki_link(s: [u8], from: u64, to: u64) -> Range {
         }
         if i >= to { return none }
         if filled && tidy.cmark.has(t, i, "]]") { return Range { start, end: i + 2 } }
+        // Every `[[` up to here stops at the same place, so none of them is a link either.
+        at = i
     }
     none
 }
@@ -177,9 +180,10 @@ fn Writer.wiki_text(mut w: Writer, s: [u8], at: u64, end: u64) -> bool {
     }
     let i = at
     let any = false
-    for k in 0..w.wiki.len() {
+    while w.wiki_at < w.wiki.len() && w.wiki[w.wiki_at].end <= at { w.wiki_at += 1 }
+    for k in w.wiki_at..w.wiki.len() {
         let link = w.wiki[k]
-        if link.start >= end || link.end <= at { continue }
+        if link.start >= end { break }
         any = true
         let from = std.num.max(link.start, at)
         let to = std.num.min(link.end, end)

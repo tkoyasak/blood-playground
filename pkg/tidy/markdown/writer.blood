@@ -108,7 +108,11 @@ struct Pending {
 }
 
 @derive(Copy)
-struct Loose { at: u64, least: u64, on: bool }
+struct Loose {
+    at: u64, least: u64, on: bool,
+    /// Where the first items of a list start, and how many of them there are.
+    count: u64, items: [u64; 3],
+}
 
 @derive(Copy)
 struct Range { start: u64, end: u64 }
@@ -187,6 +191,17 @@ struct Writer {
     wiki_on: bool = false,
     wiki_raw: bool = false,
     wiki_open: bool = false,
+    /// The first of those links that may still be ahead.
+    wiki_at: u64 = 0,
+    /// The last place asked for backslashes before it, and how many there were.
+    slashes: Range = Range { start: 0, end: 0 },
+    /// Where the line starts that held the last ordered item looked at, and where the item was.
+    line: Range = Range { start: 0, end: 0 },
+    /// Where a search for the end of an ignored range started and found none, or `NONE`, with the
+    /// comments that it read, and the first of them that may still be ahead.
+    endless: u64 = NONE,
+    comments: Vec<Range> = [],
+    comments_at: u64 = 0,
 }
 
 fn Writer.new(options: Options) -> Writer {
@@ -258,7 +273,7 @@ fn Writer.event(mut w: Writer, d: tidy.cmark.Doc, s: [u8], e: tidy.cmark.Event) 
             else if w.block == 2 { w.lines(text, true) }
             else if e.start == e.end { if text.len < w.html { w.write(text) } }
             else {
-                let start = if tidy.cmark.punct(s[e.start]) && escaped(s, e.start) { e.start - 1 } else { e.start }
+                let start = if tidy.cmark.punct(s[e.start]) && w.slashed(s, e.start) { e.start - 1 } else { e.start }
                 w.text(s, start, e.end)
             }
         }
@@ -387,7 +402,7 @@ fn Writer.open(mut w: Writer, d: tidy.cmark.Doc, s: [u8], e: tidy.cmark.Event) {
             let found = directive(s[e.start..e.end], w.options.ignore)
             if found == .Next { w.ignore = true }
             else if found == .Start && depth == 0 {
-                let end = directive_end(s, e.end, w.options.ignore)
+                let end = w.ignore_end(s, e.end)
                 if end != NONE {
                     w.ignored = Range { start: e.end, end: std.num.max(line_start(s, end), e.end) }
                     w.pending = true

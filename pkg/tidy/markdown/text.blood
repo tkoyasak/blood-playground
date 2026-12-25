@@ -71,6 +71,17 @@ pub fn escaped(s: [u8], at: u64) -> bool {
     n % 2 == 1
 }
 
+/// `escaped`, for places that only go forward. It keeps the last count, so a long run of backslashes is
+/// counted once.
+fn Writer.slashed(mut w: Writer, s: [u8], at: u64) -> bool {
+    let from = if w.slashes.start <= at { w.slashes.start } else { 0 }
+    let i = at
+    while i > from && s[i - 1] == '\\' { i -= 1 }
+    let n = at - i + (if i == w.slashes.start { w.slashes.end } else { 0 })
+    w.slashes = Range { start: at, end: n }
+    n % 2 == 1
+}
+
 /// Whether a blank line separates the block that ended at `last` from the one starting at `at`.
 pub fn blank(s: [u8], last: u64, at: u64) -> bool {
     let end = last

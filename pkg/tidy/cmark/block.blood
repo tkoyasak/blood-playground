@@ -47,7 +47,11 @@ pub enum LinkType { Inline, Reference, Collapsed, Shortcut, Autolink, Email }
 pub struct Link { ty: LinkType, url: Vec<u8>, title: Vec<u8> }
 
 /// A link reference definition. An empty title and none are the same to the formatter.
-pub struct Def { start: u64, end: u64, url: Vec<u8>, title: Vec<u8> }
+pub struct Def {
+    start: u64, end: u64, url: Vec<u8>, title: Vec<u8>,
+    /// It is in no list or footnote, so reading the text from just before it finds it too.
+    free: bool,
+}
 
 // The flags of a list, above its delimiter in `b`.
 priv const TIGHT: u64 = 256
@@ -61,6 +65,8 @@ pub struct Parser {
     blank: bool = false,
     defs: Vec<Def>,
     labels: Map<str, u64>,
+    /// Keep definitions whose label was already defined.
+    repeats: bool = false,
     feet: Set<str>,
     texts: Texts,
     links: Vec<Link>,
@@ -76,12 +82,21 @@ pub struct Parser {
 }
 
 /// Read the blocks of `s`.
-pub fn Parser.blocks(s: [u8]) -> Parser {
+pub fn Parser.blocks(s: [u8]) -> Parser { read(s, false) }
+
+/// All the definitions in `s` in order, even those of a label that is already defined.
+pub fn definitions(s: [u8]) -> Vec<Def> {
+    let Parser { defs, .. } = read(s, true)
+    move defs
+}
+
+fn read(s: [u8], repeats: bool) -> Parser {
     let p = Parser {
         nodes: [Node.new(.Root, 0, 0, 0, 0).slot()], spine: [], cur: 0, defs: [], labels: Map.new<str, u64>(),
         feet: Set.new<str>(), texts: Texts { bytes: [], ends: [0] }, links: [], aligns: [], stack: [], lower: [], opens: [], ticks: [],
     }
     p.budget = std.num.max(s.len, 100000)
+    p.repeats = repeats
     p.nodes.reserve(s.len / 24)
     let ix: u64 = 0
     while ix < s.len { ix = block(mut p, s, ix) }
@@ -627,8 +642,7 @@ fn header_cols(s: [u8], pipes: u64, start: u64, last_pipe: u64) -> u64 {
 }
 
 fn table(mut p: Parser, s: [u8], cols: u64, head: u64, body: u64) -> u64 {
-    let filled: u64 = 0
-    let (end, row) = table_row(mut p, s, head, cols, mut filled)
+    let (end, row) = table_row(mut p, s, head, cols)
     if end == NONE { return NONE }
     p.nodes[row].kind = .TableHead
     let ix = body
@@ -637,7 +651,7 @@ fn table(mut p: Parser, s: [u8], cols: u64, head: u64, body: u64) -> u64 {
         if p.containers(s, mut l, false) != p.spine.len() { break }
         l.all(s)
         if interrupts_plain(mut p, s, l.ix, true) { break }
-        let (end, _) = table_row(mut p, s, l.ix, cols, mut filled)
+        let (end, _) = table_row(mut p, s, l.ix, cols)
         if end == NONE { break }
         ix = end
     }
@@ -645,7 +659,9 @@ fn table(mut p: Parser, s: [u8], cols: u64, head: u64, body: u64) -> u64 {
     ix
 }
 
-fn table_row(mut p: Parser, s: [u8], from: u64, cols: u64, mut filled: u64) -> (u64, u64) {
+/// Read a row: where it ends, or `NONE`, and its node. Unlike pulldown-cmark, a row with fewer cells
+/// than the header isn't filled up, so a wide table with short rows stays small.
+fn table_row(mut p: Parser, s: [u8], from: u64, cols: u64) -> (u64, u64) {
     let ix = from
     let cells: u64 = 0
     let last: u64 = 0
@@ -674,12 +690,6 @@ fn table_row(mut p: Parser, s: [u8], from: u64, cols: u64, mut filled: u64) -> (
         p.close(ix)
         p.nodes[old].next = 0
         return (NONE, 0)
-    }
-    while cells < cols {
-        if filled >= 262144 { return (NONE, 0) }
-        filled += 1
-        let _ = p.append(Node.new(.TableCell, ix, ix, 0, 0))
-        cells += 1
     }
     if last != 0 { p.nodes[last].next = 0 }
     p.close(ix)
@@ -1050,9 +1060,12 @@ fn definition(mut p: Parser, s: [u8], at: u64) -> u64 {
         }
     }
     let key = fold(label)
-    if !p.labels.contains(key) {
-        p.labels.insert(move key, p.defs.len())
-        p.defs.push(Def { start: at, end, url: move url, title: move title })
+    let known = p.labels.contains(key)
+    if !known || p.repeats {
+        let free = true
+        for up in p.spine { if p.nodes[up].kind != .Quote { free = false } }
+        if !known { p.labels.insert(move key, p.defs.len()) }
+        p.defs.push(Def { start: at, end, url: move url, title: move title, free })
     }
     end - at
 }
