@@ -1,28 +1,30 @@
 # tidy
 
-Prettier風にMarkdownを整形するライブラリです。[lukeed/tidy](https://github.com/lukeed/tidy)のMarkdown部分（コミット`d46ebe6`）をBloodに移植した、非公式のものです。
+A library that formats Markdown in Prettier's style. It is an unofficial port to Blood of the Markdown formatter in [lukeed/tidy](https://github.com/lukeed/tidy), at commit `d46ebe6`.
 
 ```blood
 let out = tidy.markdown.format(source, tidy.markdown.Options.prettier())
 let kept = tidy.markdown.format(source, tidy.markdown.Options { wrap: .Always, ..tidy.markdown.Options.preserve() })
 ```
 
-コードブロックやフロントマターを別のフォーマッターに渡すには、`tidy.markdown.Embed`の`layer`を書いて`format_with`を呼びます。例は`markdown/format_tests.blood`の`Loud`にあります。
+To pass code blocks and front matter to other formatters, write a `layer` for `tidy.markdown.Embed` and call `format_with`. `Loud` in `markdown/format_tests.blood` is an example.
 
-## 構成
+## Layout
 
-| 名前空間        | 中身           | 移植元                |
-| --------------- | -------------- | --------------------- |
-| `tidy.cmark`    | Markdownの解析 | pulldown-cmark 0.13.6 |
-| `tidy.markdown` | 整形           | tidy                  |
+| Namespace       | What it does    | Ported from           |
+| --------------- | --------------- | --------------------- |
+| `tidy.cmark`    | Parses Markdown | pulldown-cmark 0.13.6 |
+| `tidy.markdown` | Formats it      | tidy                  |
 
-文字幅の計算（`markdown/width.blood`）はunicode-width 0.2.3、リンクラベルの照合表（`cmark/fold.blood`）はBloodの`md`パッケージが元です。
+Text width (`markdown/width.blood`) comes from unicode-width 0.2.3, and the case folding of link labels (`cmark/fold.blood`) from Blood's `md` package.
 
-## 対応していないもの
+[PERFORMANCE.md](PERFORMANCE.md) records what was done to make it fast, and what didn't help.
 
-- Markdown以外の言語（コードブロックの中身も含む）
-- 4 GiB以上のファイル
+## Limits
 
-## ライセンス
+- Only Markdown is formatted, not the code inside it.
+- Files of 4 GiB or more are not supported.
 
-移植元はすべてMITライセンスです。著作権表示は[LICENSE](LICENSE)にあります。
+## License
+
+Everything this is ported from is under the MIT License. The copyright notices are in [LICENSE](LICENSE).

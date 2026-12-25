@@ -1,16 +1,16 @@
 # tidy-cli
 
-[`pkg/tidy`](../../pkg/tidy)のコマンド版です。リポジトリの一番上で実行します。
+The command line of [`pkg/tidy`](../../pkg/tidy). Run these at the root of the repository:
 
 ```sh
 mkdir -p bin
 blood build tidy_cli.main --release --lto full -o bin/tidy
 
 bin/tidy < in.md > out.md
-bin/tidy up README.md               # 書き換える
-bin/tidy check README.md            # 整形が必要なファイルを表示（あれば終了コード1）
+bin/tidy up README.md               # rewrite files in place
+bin/tidy check README.md            # list files that aren't formatted, and exit with 1 if there are any
 bin/tidy wrap=always width=60 < in.md
-bin/tidy --help                     # オプション一覧
+bin/tidy --help                     # list the options
 ```
 
-`tidy.json`の読み込みと、フォルダの再帰処理にはまだ対応していません。
+It doesn't read `tidy.json` or walk folders yet.

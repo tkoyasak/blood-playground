@@ -1,18 +1,18 @@
 # blood-playground
 
-[Blood](https://github.com/anomalyco/blood)で書いたものの置き場です。Blood 0.0.22で確認しています。
+Things written in [Blood](https://github.com/anomalyco/blood), checked with Blood 0.0.22.
 
-| 場所                               | 中身                                                                                  |
-| ---------------------------------- | ------------------------------------------------------------------------------------- |
-| [`pkg/tidy`](pkg/tidy)             | Markdownフォーマッター（[lukeed/tidy](https://github.com/lukeed/tidy)の非公式な移植） |
-| [`apps/tidy-cli`](apps/tidy-cli)   | そのコマンド版                                                                        |
-| [`apps/tidy-wasm`](apps/tidy-wasm) | そのWebAssembly版                                                                     |
+| Path                               | What it is                                                                                |
+| ---------------------------------- | ----------------------------------------------------------------------------------------- |
+| [`pkg/tidy`](pkg/tidy)             | A Markdown formatter, an unofficial port of [lukeed/tidy](https://github.com/lukeed/tidy) |
+| [`apps/tidy-cli`](apps/tidy-cli)   | Its command line                                                                          |
+| [`apps/tidy-wasm`](apps/tidy-wasm) | Its WebAssembly build                                                                     |
 
-## 開発
+## Development
 
 ```sh
 blood check
 blood test
 ```
 
-ライブラリは`pkg/`、それを使うプログラムは`apps/`に置きます。どちらも`package.blood`のあるフォルダを足せば、`workspace.blood`を変えなくても認識されます。
+Libraries go in `pkg/` and the programs that use them in `apps/`. Any folder there with a `package.blood` joins the workspace, with no change to `workspace.blood`.
