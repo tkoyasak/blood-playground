@@ -57,15 +57,7 @@ jobs:
           curl -fsSL --retry 5 --retry-all-errors "https://github.com/anomalyco/blood/raw/v$BLOOD_VERSION/tools/install/install.sh" -o "$RUNNER_TEMP/install-blood.sh"
           sh "$RUNNER_TEMP/install-blood.sh" --version "$BLOOD_VERSION"
 
-      - name: Set up Clang and Blood
-        run: |
-          # The runner's image usually has Clang 18 already
-          if ! [ -x /usr/lib/llvm-18/bin/clang ] || ! [ -x /usr/lib/llvm-18/bin/wasm-ld ]; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq clang-18 lld-18
-          fi
-          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
 
       - run: npm ci --no-audit --no-fund
 
