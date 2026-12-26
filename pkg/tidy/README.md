@@ -16,7 +16,7 @@ To pass code blocks and front matter to other formatters, write a `layer` for `t
 | `tidy.cmark`    | Parses Markdown | pulldown-cmark 0.13.6 |
 | `tidy.markdown` | Formats it      | tidy                  |
 
-Text width (`markdown/width.blood`) comes from unicode-width 0.2.3, and the case folding of link labels (`cmark/fold.blood`) from Blood's `md` package.
+Text width (`markdown/width.blood`) comes from unicode-width 0.2.3, and the case folding of link labels (`cmark/fold.blood`) from Blood's `md` package. Several of the parser's optimizations follow ideas from [ox-content](https://github.com/ubugeeei-prod/ox-content).
 
 ## How it differs from the original
 
