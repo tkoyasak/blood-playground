@@ -25,6 +25,8 @@ Text width (`markdown/width.blood`) comes from unicode-width 0.2.3, and the case
 - Only Markdown is formatted, not the code inside it.
 - Files of 4 GiB or more are not supported.
 
+The output is the same as the original's, except for two kinds of input where the original panics. [PERFORMANCE.md](PERFORMANCE.md#input-that-used-to-take-forever) describes them.
+
 ## License
 
 Everything this is ported from is under the MIT License. The copyright notices are in [LICENSE](LICENSE).

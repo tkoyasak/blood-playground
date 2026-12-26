@@ -404,7 +404,8 @@ fn Writer.open(mut w: Writer, d: tidy.cmark.Doc, s: [u8], e: tidy.cmark.Event) {
             else if found == .Start && depth == 0 {
                 let end = w.ignore_end(s, e.end)
                 if end != NONE {
-                    w.ignored = Range { start: e.end, end: std.num.max(line_start(s, end), e.end) }
+                    let stop = std.num.max(line_start(s, end), e.end)
+                    w.ignored = Range { start: e.end, end: w.unsplit(d, s, e.end, stop) }
                     w.pending = true
                 }
             }

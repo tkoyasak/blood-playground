@@ -16,7 +16,7 @@ const format = await load(fetch("tidy.wasm"));
 format("* a\n* b\n", "wrap=always width=60");
 ```
 
-Binaryen's `wasm-opt` makes it smaller, about 255 KB, or 107 KB with gzip:
+Binaryen's `wasm-opt` makes it smaller, about 253 KB, or 107 KB with gzip:
 
 ```sh
 wasm-opt --all-features -Oz --strip-debug --strip-producers tidy.wasm -o tidy.min.wasm

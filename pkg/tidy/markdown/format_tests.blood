@@ -391,6 +391,24 @@ test "ignores ranges only at the top" {
     check("> <!-- prettier-ignore-start -->\n> * a\n> <!-- prettier-ignore-end -->\n", Options.prettier(), "> <!-- prettier-ignore-start -->\n>\n> - a\n>\n> <!-- prettier-ignore-end -->\n")
 }
 
+test "ignores a whole list when a range ends inside it" {
+    let text = "<!-- prettier-ignore-start -->\n\n* a\n* b\n  <!-- prettier-ignore-end -->\n*  c\n\n* d\n\ntext\n* e\n"
+    check(text, Options.prettier(), "<!-- prettier-ignore-start -->\n\n* a\n* b\n  <!-- prettier-ignore-end -->\n*  c\n\n* d\n\ntext\n\n- e\n")
+}
+
+test "reads a wide table with many short rows" {
+    let s = std.bytes.Bytes.new()
+    for _ in 0..600u64 { s.push_str("|a") }
+    s.push_str("|\n")
+    for _ in 0..600u64 { s.push_str("|-") }
+    s.push_str("|\n")
+    for _ in 0..600u64 { s.push_str("|x\n") }
+    let rows = format(s.into_str()?, Options.prettier())
+    let lines: u64 = 0
+    for c in std.bytes.of_str(rows) { if c == '\n' { lines += 1 } }
+    assert lines == 602
+}
+
 test "ignores files" {
     check("<!-- prettier-ignore-file -->\n* a\n", Options.prettier(), "<!-- prettier-ignore-file -->\n* a\n")
     check("<!-- starship-ignore-file -->\n* a\n", Options { ignore: "starship-ignore", ..Options.prettier() }, "<!-- starship-ignore-file -->\n* a\n")

@@ -1,0 +1,36 @@
+/// Inputs that repeat one short pattern, which a careless parser reads again from each repeat. The step
+/// budget counts work rather than time: linear work fits in it, and quadratic work doesn't.
+namespace tidy.markdown
+
+@budget(max_steps: 80000000)
+fn bounded(text: str, options: Options) { let _ = format(text, options) }
+
+fn linear(patterns: Vec<str>) fails { std.Malformed } {
+    for p in patterns {
+        let s = std.bytes.Bytes.new()
+        while s.len() < 16000 { s.push_str(p) }
+        let text = s.into_str()?
+        bounded(text, Options.prettier())
+        bounded(text, Options { wrap: .Always, ..Options.prettier() })
+    }
+}
+
+test "definitions stay linear" { linear(["[a]: u\n", "[a]: \n", "[a]: u \"\n", "[a\n", "> [a]: u\n", "- [a]: u\n"])? }
+
+test "brackets stay linear" { linear(["[", "[a](b", "[a](<b", "[a][", "[[](u)", "![", "[[", "[[a ", "[[a]] ", "a]] "])? }
+
+test "code spans stay linear" { linear(["`a", "`a``", "``a`", "`a` ", "\\`", "`<", "`a`]"])? }
+
+test "emphasis stays linear" { linear(["*a ", "a* ", "*a_ ", "**a *a ", "a**b", "~a ", "_"])? }
+
+test "HTML and Liquid stay linear" { linear(["<a ", "<a b=\"", "<!-- ", "<?", "<![CDATA[", "<http:", "{{ a ", "{{ {% ", "<a (\n"])? }
+
+test "backslashes stay linear" { linear(["\\", "a\\\n", "\\["])? }
+
+test "ignored ranges stay linear" {
+    linear(["<!-- prettier-ignore-start -->\n\n", "<!-- prettier-ignore-start -->\n\n<!-- prettier-ignore-end -->\n\n", "<!-- prettier-ignore -->\na\n\n"])?
+}
+
+test "nested blocks stay linear" { linear(["- ", "1. ", ">", "> 1. ", "* - 1. "])? }
+
+test "tables stay linear" { linear(["|", "|a|b|\n|-|-|\n", "a|b\n", "|a\n|-\n"])? }

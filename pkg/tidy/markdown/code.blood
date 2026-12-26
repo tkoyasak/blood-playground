@@ -80,7 +80,9 @@ fn Writer.front(mut w: Writer, s: [u8], f: Front) needs { Embed } {
 /// Whether `text` has a run of exactly `n` backticks.
 fn has_run(text: [u8], n: u64) -> bool {
     let i: u64 = 0
-    while i < text.len {
+    while true {
+        i = tidy.cmark.seek(text, i, '`')
+        if i >= text.len { break }
         let size = tidy.cmark.run(text, i, '`')
         if size == n { return true }
         i = i + size + 1

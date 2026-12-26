@@ -167,6 +167,7 @@ fn links(mut p: Parser, s: [u8]) -> bool {
             if n > 0 {
                 let open = p.opens[n - 1]
                 p.opens.truncate(n - 1)
+                p.disabled = std.num.min(p.disabled, n - 1)
                 let within = open.kind != .Image && p.nodes[p.up()].kind == .Link
                 if open.kind != .Disabled && !within {
                     let (a, b, skip) = close(mut p, s, t, at, prev, open, could)
@@ -180,6 +181,7 @@ fn links(mut p: Parser, s: [u8]) -> bool {
         cur = p.nodes[cur].next.to_u64()
     }
     p.opens.clear()
+    p.disabled = 0
     p.ticks.clear()
     p.tick_seen = false
     more
@@ -268,6 +270,7 @@ fn close(mut p: Parser, s: [u8], t: [u8], at: u64, prev: u64, open: Open, could:
         p.nodes[node].a = id.to_u32()
         p.nodes[node].end = stop.to_u32()
         p.opens.clear()
+        p.disabled = 0
         return (node, next, true)
     }
     if p.budget == 0 { return (prev, at, false) }
@@ -292,7 +295,13 @@ fn close(mut p: Parser, s: [u8], t: [u8], at: u64, prev: u64, open: Open, could:
 }
 
 fn Parser.disable(mut p: Parser) {
-    for o in mut p.opens { if o.kind == .Link { o.kind = .Disabled } }
+    let n = p.opens.len()
+    let i = p.disabled
+    while i < n {
+        if p.opens[i].kind == .Link { p.opens[i].kind = .Disabled }
+        i += 1
+    }
+    p.disabled = n
 }
 
 /// The label in brackets at `at`: its length, or `NONE`, whether it names a footnote, and its text.
