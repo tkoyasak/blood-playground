@@ -1,5 +1,5 @@
 /// `bmd-wasm`: the Markdown formatter as a WebAssembly module, with a JavaScript loader and types. package.json makes
-/// it an npm package, whose version comes from the date of its release.
+/// it an npm package, released by date and commit rather than by version.
 Package {
     name: "bmd-wasm"
     version: "0.1.0"

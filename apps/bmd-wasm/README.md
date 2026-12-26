@@ -2,13 +2,11 @@
 
 A Markdown formatter in Prettier's style, as a WebAssembly module with types for TypeScript. It is [bmd](https://github.com/tkoyasak/blood-playground/tree/main/pkg/bmd), written in [Blood](https://github.com/anomalyco/blood), which began as an unofficial port of the Markdown formatter in [lukeed/tidy](https://github.com/lukeed/tidy).
 
-It is an npm package that is on GitHub's [releases](https://github.com/tkoyasak/blood-playground/releases), not on npmjs.com:
+It is an npm package that is on GitHub's [releases](https://github.com/tkoyasak/blood-playground/releases), not on npmjs.com. Each release is named by its date and commit, and its notes have the command to install it:
 
 ```sh
-npm install https://github.com/tkoyasak/blood-playground/releases/download/2026-12-26.2/bmd-wasm.tgz
+npm install https://github.com/tkoyasak/blood-playground/releases/download/<release>/bmd-wasm.tgz
 ```
-
-`2026-12-26.2` is the second release of that day: take the newest from the list.
 
 npm 12 refuses packages from an address unless the project allows it, with this line in its `.npmrc`. pnpm and older versions of npm don't need it.
 

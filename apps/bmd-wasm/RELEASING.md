@@ -1,17 +1,12 @@
 # Release bmd-wasm
 
-A release is named by its date and a number that starts from 1 each day. A tag such as `2026-12-26.1` makes GitHub Actions build and test the package, and put it in a [GitHub release](https://github.com/tkoyasak/blood-playground/releases) of that name as `bmd-wasm.tgz`. The workflow is `.github/workflows/bmd-wasm.yml`. It uses no caches for this, and needs no secrets.
+A release is named by the date in Japan and the commit it was built from, such as `2026-12-26.0506608`. GitHub Actions builds and tests the package, makes the tag, and puts `bmd-wasm.tgz` in a [GitHub release](https://github.com/tkoyasak/blood-playground/releases) with notes on how to install it. The workflow is `.github/workflows/bmd-wasm.yml`. It uses no caches for this, and needs no secrets.
 
-1. Wait for the bmd-wasm workflow to pass on `main`.
-2. [Publish a release](https://github.com/tkoyasak/blood-playground/releases/new) on GitHub with a new tag of that form. Notes written there are kept, and empty ones are filled in with how to install the package. Pushing the tag alone does the same:
+1. Open [the workflow](https://github.com/tkoyasak/blood-playground/actions/workflows/bmd-wasm.yml) on GitHub, press "Run workflow", and leave the branch as `main`. This works on a phone too.
+2. When it is done, its summary has the link to the release.
 
-   ```sh
-   git tag 2026-12-26.1
-   git push origin 2026-12-26.1
-   ```
+A failed test stops the release. On another branch the workflow only tests. The same commit can't be released twice on one day.
 
-3. When the workflow is done, install the package from the address in `README.md`, with the new tag.
-
-There is no version to change by hand. The workflow takes it from the tag: `2026-12-26.1` is version 2026.1226.1, and `2027-01-05.2` is 2027.105.2. A tag without the number starts nothing. In the repository, `package.json` says 0.0.0.
+The version in `package.json` stays 0.0.0. npm needs one to pack the package, but installs and updates it by the address, which has the commit in it.
 
 The package isn't published to npmjs.com, and `"private": true` in `package.json` keeps that from happening by accident. Lock files hold the checksum of the package, so never replace the file of a release. Make a new one.
