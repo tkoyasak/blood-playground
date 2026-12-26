@@ -63,9 +63,11 @@ This needs [Blood](https://github.com/anomalyco/blood), `wasm-ld`, and Node.js 2
 
 ```sh
 npm install
-npm run build    # writes bmd.wasm and LICENSE, which are in git: commit them
+npm run build    # writes bmd.wasm and LICENSE
 npm test         # runs it, and checks the types
 npm pack         # packs what a release holds
 ```
+
+Both files are in git, for pnpm. After a push that changes them, GitHub Actions tests the package and commits the new ones, so there is no need to do it by hand.
 
 [RELEASING.md](https://github.com/tkoyasak/blood-playground/blob/main/apps/bmd-wasm/RELEASING.md) says how to release a version.
