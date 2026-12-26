@@ -105,6 +105,8 @@ Two inputs that make the original panic also stopped this port, and no longer do
 
 Few entities stand for two characters, but each had a 4-byte slot for the second one, nearly always zero. Those few are now in a list of their own, and the first characters fit in two bytes. With the smaller nodes, the module went from 259 KB to 255 KB.
 
+Blood 0.0.23 then made it 218 KB, from 253 KB with 0.0.22, with no change to the code. The speed of the command line stayed the same (medians of 103 ms and 105 ms in one session).
+
 ## What didn't help
 
 Kept, as it does no harm:

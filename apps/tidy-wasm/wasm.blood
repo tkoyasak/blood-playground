@@ -18,5 +18,8 @@ pub fn tidy_format(source: [u8], options: [u8], mut out: [u8]) -> u32 {
         let text: [u8] = done
         if text.len <= out.len { for i in 0..text.len { out[i] = text[i] } }
         text.len.to_u32()
-    } catch { _ => BAD }
+    } catch {
+        std.Malformed { .. } => BAD
+        tidy.markdown.BadOption { .. } => BAD
+    }
 }
