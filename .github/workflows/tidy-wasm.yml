@@ -92,7 +92,8 @@ jobs:
         with:
           name: tidy-wasm
 
-      # A release made on GitHub, which made the tag, is there already and only gets the package
+      # A release made on GitHub, which made the tag, is there already: it gets the package, and
+      # notes if it has none
       - name: Release
         run: |
           file=tidy-wasm.tgz
@@ -100,6 +101,9 @@ jobs:
           printf 'Install tidy-wasm with npm:\n\n```sh\nnpm install %s\n```\n\nnpm 12 needs `allow-remote=root` in the `.npmrc` of the project for this.\n' "$url" > notes.md
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "$file"
+            if [ -z "$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)" ]; then
+              gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+            fi
           else
             gh release create "$GITHUB_REF_NAME" "$file" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
           fi

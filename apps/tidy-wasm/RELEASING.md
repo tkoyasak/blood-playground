@@ -3,7 +3,7 @@
 A release is named by its date and a number that starts from 1 each day. A tag such as `2026-12-26.1` makes GitHub Actions build and test the package, and put it in a [GitHub release](https://github.com/tkoyasak/blood-playground/releases) of that name as `tidy-wasm.tgz`. The workflow is `.github/workflows/tidy-wasm.yml`. It uses no caches for this, and needs no secrets.
 
 1. Wait for the tidy-wasm workflow to pass on `main`.
-2. [Publish a release](https://github.com/tkoyasak/blood-playground/releases/new) on GitHub with a new tag of that form. The notes written there are kept. Pushing the tag alone does the same, and writes notes that say how to install the package:
+2. [Publish a release](https://github.com/tkoyasak/blood-playground/releases/new) on GitHub with a new tag of that form. Notes written there are kept, and empty ones are filled in with how to install the package. Pushing the tag alone does the same:
 
    ```sh
    git tag 2026-12-26.1
