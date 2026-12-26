@@ -1,0 +1,275 @@
+/// How Blood's tidy was made faster, in figures: the page at /tidy/optimizations. A template per
+/// band of the page holds its text; figures.blood works out what the figures show.
+namespace site
+
+pub fn site.optimizations_page() -> artery.Response {
+    site.page(
+        200,
+        "Blood版tidyの最適化",
+        "Markdownを整形するプログラムtidyをBloodに移植し、速くするためにした最適化を、最初の移植版から順に図で説明します。",
+        "/tidy/optimizations.css",
+        artery.render(site.Optimizations {
+            intro: site.Intro { first: site.first_day(), later: site.later_day() },
+            stages: site.Stages { stages: site.stages() },
+            byte_table: site.ByteTable { look: site.marks("XYZ[\\]^_`abcdefg", NONE_CHOSEN) },
+            simd: site.SimdAndData {
+                chars: site.marks(CHARS, CHOSEN_CHAR),
+                sums: site.sums(CHARS, CHOSEN_CHAR),
+                jump: site.marks("run `ls` to list files", NONE_CHOSEN),
+                steps: site.simd_steps(LANE, CHOSEN_LANE),
+                skipped: site.first_stop(LANE),
+                event_before: site.event_before(),
+                event_now: site.event_now(),
+            },
+            nodes: site.Nodes { node_before: site.node_before(), node_now: site.node_now() },
+            parser: site.Parser {
+                close: site.marks("npm test`", NONE_CHOSEN),
+                rescans: [site.rescan(6, false), site.rescan(12, true), site.rescan(24, false)],
+                slow: site.slow_inputs(),
+            },
+            end: site.End {},
+        }),
+    )
+}
+
+/// The characters to pick from under "多くの文字を、一度に調べる", and the one picked at first.
+priv const CHARS: str = "a **b** & `c` [d"
+priv const CHOSEN_CHAR: u64 = 10
+
+/// The 8 characters followed through the SIMD code, and the column picked at first.
+priv const LANE: str = "run `ls`"
+priv const CHOSEN_LANE: u64 = 4
+
+/// Past the end of any text: nothing is picked.
+priv const NONE_CHOSEN: u64 = 1000
+
+@derive(artery.Template)
+@artery.html("""
+    {intro}
+    {stages}
+    {byte_table}
+    {simd}
+    {nodes}
+    {parser}
+    {end}
+    <script src="/tidy/optimizations.js" defer></script>
+    """)
+pub struct site.Optimizations {
+    intro: site.Intro
+    stages: site.Stages
+    byte_table: site.ByteTable
+    simd: site.SimdAndData
+    nodes: site.Nodes
+    parser: site.Parser
+    end: site.End
+}
+
+/// The title, and the chart of how long each version takes.
+@derive(artery.Template)
+@artery.html("""
+    <header><div class="band">
+    <p style="margin:0 0 14px"><a href="/">blood-playground</a></p>
+    <h1>Blood版tidyの最適化</h1>
+    <p>12.2MBのMarkdownを整形する時間は、最初の移植版の219msから、ほぼ半分になりました。効いたのは、データを小さくすること、まとめて調べること、いらない仕事を省くことの3つです。</p>
+    <div class="bars">{#each first as b}{b}{/each}<div class="gap">ここから下は別の日の測定です。マシンの調子が違うので、上とは直接比べられません</div>{#each later as b}{b}{/each}</div>
+    <p class="note">起動と読み書きを含む整形全体の時間。40回測った中央値で、単位はms。Rust版は速くする調整をしていません。同じ工夫の多くはRustでもできるので、言語の優劣を示すものではありません。</p>
+    </div></header>
+    """)
+pub struct site.Intro {
+    first: Vec<site.Bar>
+    later: Vec<site.Bar>
+}
+
+/// The stages of formatting, and what made each faster.
+@derive(artery.Template)
+@artery.html("""
+    <section class="over"><div class="band">
+    <h2>どの工程を速くしたか</h2>
+    <ol class="flow">{#each stages as s}<li><b>{s.name}</b><small>{s.what}</small>{#if s.sped_up}<em>{s.how}</em>{/if}</li>{/each}</ol>
+    <nav class="scroll" aria-label="目次" style="margin-top:20px"><a href="#table">文字の表</a><a href="#simd">SIMD</a><a href="#simdcode">SIMDのコード</a><a href="#bytes">イベント</a><a href="#texts">文字列</a><a href="#node">ノード</a><a href="#span">コードスパン</a><a href="#close">閉じる印</a><a href="#first">1文字目</a><a href="#pass">後の工程</a><a href="#rescan">読み直し</a><a href="#none">効かなかったこと</a></nav>
+    </div></section>
+    """)
+pub struct site.Stages {
+    stages: Vec<site.Stage>
+}
+
+/// 198 ms: a table of the bytes that mean something.
+@derive(artery.Template)
+@artery.html("""
+    <section class="st"><div class="band">
+    <div class="t"><span class="num">198</span><small>ms<br>219msから</small></div>
+    <div>
+    <article id="table">
+    <h2>文字の種類を、表で引く</h2>
+    <p>文の中で意味を持つ文字は、<code>*</code> や <code>[</code> やバッククォートなど10数種類だけです。以前は1文字ごとに「これは <code>*</code>？」「これは <code>_</code>？」と順に比べていました。ほとんどの文字はどれでもないので、毎回最後まで比べることになります。</p>
+    <p>そこで、256種類のバイトそれぞれに「印かどうか」を書いた表を用意しました。1回引けば答えが出ます。木を入れる場所を先に確保する変更と合わせて、21ms縮みました。</p>
+    <figure><div class="two s">
+    <div><h3>以前：「a」を順に比べる</h3><div class="chain"><div><code>*</code> ではない</div><div><code>_</code> ではない</div><div><code>[</code> ではない</div><div>… 残りの印とも比べる</div><div>ふつうの文字だった</div></div></div>
+    <div><h3>今：表の「a」の場所を見る</h3><div class="look">{#each look as c}<span class="{#if c.hit}on{/if}">{c.shown}</span>{/each}</div></div>
+    </div><figcaption>表の一部。赤い文字だけが印で、「a」の場所には「印ではない」と書いてあります。</figcaption></figure>
+    </article>
+    </div></div></section>
+    """)
+pub struct site.ByteTable {
+    look: Vec<site.Mark>
+}
+
+/// 158 ms: SIMD, smaller events, and strings in one place.
+@derive(artery.Template)
+@artery.html("""
+    <section class="st"><div class="band">
+    <div class="t"><span class="num">158</span><small>ms<br>198msから</small></div>
+    <div>
+    <article id="simd">
+    <h2>多くの文字を、一度に調べる</h2>
+    <p>SIMDは、1つの命令で多くの文字に同じ計算をするCPUの機能です。ただし256個の表は大きすぎて、そのままでは使えません。そこで文字コードを上の桁と下の桁に分け、16個ずつの小さな表を2つ引きます。両方の答えに共通の印があれば、意味のある文字です。</p>
+    <p>文字を押すと、その計算が見られます。</p>
+    <figure>
+    <div class="chars" id="chars" role="group" aria-label="調べる文字">{#each chars as c}<button type="button" data-i="{c.i}" class="{#if c.hit}hit{/if}" aria-pressed="{#if c.chosen}true{:else}false{/if}" aria-label="{c.name}">{c.shown}</button>{/each}</div>
+    <div id="work" aria-live="polite">{#each sums as s}{#if s.shown}<div class="work" data-i="{s.i}">{s.body}</div>{:else}<div class="work" data-i="{s.i}" hidden>{s.body}</div>{/if}{/each}</div>
+    <figcaption>赤い文字が印。実際には、並んだ文字すべてについてこの計算が同時に進みます。表の中身はプログラムのものと同じです。</figcaption></figure>
+    <p class="gain">整形の処理だけで見て、約3%減</p>
+    </article>
+    <article id="simdcode">
+    <h2>SIMDのコードを、1行ずつ見る</h2>
+    <p>自分たちで書くのは、16個ずつの表2つと、次の印まで飛ぶこの1行だけです。間の文字は1つずつ見ません。</p>
+    <pre>i = std.bytes.find_stop_nibble(s, i, s.len, LOW, HIGH)</pre>
+    <figure><div class="jump">{#each jump as c}<span class="{#if c.hit}k{:else}p{/if}">{c.shown}</span>{/each}</div><figcaption>赤が止まる場所。ほかの文字は飛ばします。</figcaption></figure>
+    <h3 style="margin-top:32px">関数の中で起きること</h3>
+    <p>32文字を一度に読み、全部に同じ計算をします。図はそのうち最初の8文字です。一番上の文字を押すと、その文字の列をたどれます。</p>
+    <div class="steps" id="steps">{#each steps as s}{s}{/each}<div><div><b>先頭に並ぶ0を数える</b><code>mask.trailing_zeros()</code><small>tzcnt</small></div><div class="ans"><span class="num">{skipped}</span>文字飛ばした所が、最初の印</div></div></div>
+    <p class="note">灰色の小さな文字は、実際にビルドしたプログラムにあったCPUの命令。数の表示は、下の桁と上の桁が16進数、ほかは10進数です。</p>
+    <h3 style="margin-top:32px">見つからなければ、次のかたまりへ</h3>
+    <div class="go"><span style="flex:32">32文字</span><span style="flex:64">64文字</span><span style="flex:64">64文字</span><span class="o" style="flex:24">残り</span></div>
+    <p class="note">最初の32文字は、その場ですぐ調べます。その先は64文字ずつ。残りは、範囲の外を読まない処理で終えます。</p>
+    </article>
+    <article id="bytes">
+    <h2>イベントを40バイトから16バイトに</h2>
+    <p>パースの結果は「段落はじまり」「文字」「段落おわり」という小さな記録の列になります。これがイベントで、12.2MBの文書では約85万個です。</p>
+    <p>中身はほとんどが「元の文章の何文字目か」という数でした。64ビットで持っていましたが、4GBまでの文書なら上半分は必ず0です。そこで32ビットに詰めました。</p>
+    <figure><div class="two"><div><span class="num big">40<small> バイト</small></span><div class="mem">{#each event_before as c}{c}{/each}</div></div><div><span class="num big red">16<small> バイト</small></span><div class="mem n">{#each event_now as c}{c}{/each}</div></div></div>
+    <figcaption>横1段が8バイト。斜線は、いつも0の部分やすき間です。並び順は見やすく直しています。</figcaption></figure>
+    <p class="gain">整形の処理だけで見て、約3%減</p>
+    </article>
+    <article id="texts">
+    <h2>文字列を、1つの場所にまとめる</h2>
+    <p>コードスパンの中身のように、作り直した文字列は1つずつ別にメモリを借りていました。借りる手続きも返す手続きも、そのたびに時間がかかります。今は1本の長い領域に続けて書き、どこで終わるかだけを覚えます。</p>
+    <figure><div class="two s"><div><h3>以前：1つずつ借りる</h3><div class="sep"><div><span>npm test</span></div><div><span>main</span></div><div><span>&amp;</span></div></div></div><div><h3>今：1本に続けて書く</h3><div class="one"><span>npm test</span><span>main</span><span>&amp;</span></div><p class="note">終わりの位置：8、12、13</p></div></div></figure>
+    <p>もう1つ、そのまま書ける文は直接出力するようにしました。タブと、続いた空白と、<code>{{</code> がなければ、直すところがないからです。以前はいったん別の場所に写していました。</p>
+    <p class="gain">この2つで、整形の処理が約170msから125msに</p>
+    </article>
+    </div></div></section>
+    """)
+pub struct site.SimdAndData {
+    chars: Vec<site.Mark>
+    sums: Vec<site.Panel>
+    jump: Vec<site.Mark>
+    steps: Vec<site.Step>
+    skipped: u64
+    event_before: Vec<artery.SafeHtml>
+    event_now: Vec<artery.SafeHtml>
+}
+
+/// 128 ms: smaller nodes.
+@derive(artery.Template)
+@artery.html("""
+    <section class="st"><div class="band">
+    <div class="t"><span class="num">128</span><small>ms<br>158msから</small></div>
+    <div>
+    <article id="node">
+    <h2>木のノードを、56バイトから24バイトに</h2>
+    <p>特に効果の大きかった変更です。パーサーは、段落や文字のかたまりを木の形につなぎます。その1個1個がノードで、イベントと同じ考えで詰めました。</p>
+    <figure><div class="two"><div><span class="num big">56<small> バイト</small></span><div class="mem">{#each node_before as c}{c}{/each}</div></div><div><span class="num big red">24<small> バイト</small></span><div class="mem n">{#each node_now as c}{c}{/each}</div></div></div>
+    <figcaption>子・次＝つながる先のノード、始・終＝元の文章での位置、値＝種類ごとの情報。</figcaption></figure>
+    <h3 style="margin-top:32px">小さいと速い理由</h3>
+    <p>CPUはメモリを64バイトずつ、まとめて手元に運びます。1回に運べるノードが増えるので、待ち時間が減ります。</p>
+    <figure><h3>以前：1回で1個</h3><div class="line"><i style="width:87.5%">ノード</i></div>
+    <h3 style="margin-top:16px">今：1回で2個半以上</h3><div class="line"><i class="k" style="width:37.5%">ノード</i><i class="k" style="width:37.5%">ノード</i><i class="k" style="width:25%">次の一部</i></div></figure>
+    <h3 style="margin-top:32px">使うメモリの最大量も半分以下に</h3>
+    <div class="hb"><div>以前<i class="num" style="width:100%">147 MB</i></div><div>今<i class="k num" style="width:44.9%">66 MB</i></div></div>
+    <p class="note">引きかえに、4GB以上の文書は扱えません。超えたときは、間違った結果を出さずに止まります。</p>
+    </article>
+    </div></div></section>
+    """)
+pub struct site.Nodes {
+    node_before: Vec<artery.SafeHtml>
+    node_now: Vec<artery.SafeHtml>
+}
+
+/// 114 ms: what came from ox-content's parser.
+@derive(artery.Template)
+@artery.html("""
+    <section class="st five"><div class="band">
+    <div class="t"><span class="num">114</span><small>ms<br>同じ日の測定で<br>135msから</small></div>
+    <div>
+    <p style="margin:0 0 32px">ここからは<a href="https://github.com/ubugeeei-prod/ox-content">ox-content</a>のパーサーを参考にした回です。パースだけなら45.7msから29.8msになりました。それぞれの効果は別々に測ったので、足しても合計とは少しずれます。</p>
+    <article id="span">
+    <h2>コードスパンを、その場で確定する</h2>
+    <p>以前はバッククォートと中身を別々のノードにして、後の工程で組み合わせていました。今は見つけた時点で閉じる側を探し、完成した1個を作ります。</p>
+    <figure><div class="two s">
+    <div class="seq"><h3>以前：3個作って、後でまとめる</h3><div class="nodes"><span>`</span><span>npm test</span><span>`</span></div><p>↓ 後の工程で相手を探し、2個を捨てる</p><div class="nodes"><span>コード：npm test</span></div></div>
+    <div class="seq"><h3>今：最初から1個</h3><div class="nodes"><span class="k">コード：npm test</span></div><p>装飾がコードスパンだけの段落なら、後の工程も飛ばせます</p></div>
+    </div></figure>
+    <h3 style="margin-top:28px">その場で決めてはいけないとき</h3>
+    <p>同じ段落の前のほうに次のものがあると、バッククォートが別のものの一部かもしれません。そのときは以前の手順に戻ります。</p>
+    <div class="gate" style="margin-top:12px"><div><span>前にあるもの</span><span>例</span><span>理由</span></div><div><code class="k">&lt;</code><code>&lt;a title="`"&gt;</code><span>HTMLタグの中かもしれない</span></div><div><code class="k">]</code><code>[a](`b)</code><span>リンク先の中かもしれない</span></div><div><span class="k">閉じていない印</span><code>`a ⏎ b`</code><span>次の行で閉じるかもしれない</span></div></div>
+    <p class="gain">細かい改善も含めて、パースが約7ms減</p>
+    </article>
+    <article id="close">
+    <h2>閉じる印も、SIMDで探す</h2>
+    <p>閉じる側を1文字ずつ探すと、文字の数だけ「ここで終わりか？」と分かれ道ができます。CPUは先を予想して進み、外れるとやり直します。まとめて調べると、分かれ道そのものが減ります。短いコードスパンでも効きました。</p>
+    <figure><div class="two s"><div><h3>以前：9回の判定</h3><div class="tick"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span></div><div class="cells">{#each close as c}<span>{c.shown}</span>{/each}</div></div><div><h3>今：まとめて1回</h3><div class="brace" style="margin-top:10px"></div><div class="cells">{#each close as c}<span class="{#if c.hit}k{/if}">{c.shown}</span>{/each}</div></div></div></figure>
+    <p class="gain">パースが約5ms減</p>
+    </article>
+    <article id="first">
+    <h2>行の1文字目で、判定を飛ばす</h2>
+    <p>行の先頭では、リストか、見出しか、表か、と順に確かめます。でも英字や日本語で始まる行が、それらになることはありません。1文字目がそうなら、すぐ段落として読みます。</p>
+    <figure><div class="gate"><div><span>行の始まり</span><span>確かめること</span><span>結果</span></div><div><code class="k">今日は…</code><span class="k">なし</span><span>すぐ段落</span></div><div><code class="k">The…</code><span class="k">なし</span><span>すぐ段落</span></div><div><code># 見出し</code><span>種類を順に</span><span>見出し</span></div><div><code>- 項目</code><span>種類を順に</span><span>リスト</span></div></div></figure>
+    <p class="gain">パースが約1ms減。それぞれの判定がもともとすぐ終わるので、期待より小さめでした</p>
+    </article>
+    <article id="pass">
+    <h2>後の工程を、必要なときだけ動かす</h2>
+    <p>段落を読んだ後の仕上げは2段階です。1つ目でリンクやコード、2つ目で強調を決めます。1つ目の途中で <code>*</code> や <code>_</code> などを見なければ、2つ目は動かしません。</p>
+    <figure><div class="skip" role="img" aria-label="行を読む、リンクなど、強調の3つとも動く"><span class="k">行を読む</span><span class="k">リンクなど</span><span class="k">強調</span></div><figcaption>強調のある段落。3つとも動く</figcaption>
+    <div class="skip" style="margin-top:14px"><span class="k">行を読む</span><span class="k">リンクなど</span><span class="o">飛ばす</span></div><figcaption>リンクだけの段落</figcaption>
+    <div class="skip" style="margin-top:14px"><span class="k">行を読む</span><span class="o">飛ばす</span><span class="o">飛ばす</span></div><figcaption>コードスパンだけの段落と、装飾のない段落</figcaption></figure>
+    <p>コードスパンの中に改行があるかも、1文字ずつ見るのをやめました。間に改行のノードがあったかどうかで、もうわかっているからです。</p>
+    <p class="gain">合わせて、パースが約6ms減</p>
+    </article>
+    <article id="rescan">
+    <h2>同じ場所を、何度も読み直さない</h2>
+    <p>これはふだんの文書ではなく、意地悪な入力への対策です。同じ定義 <code>[a]: u</code> が並ぶと、以前は1行進むたびに残りを全部読み直していました。今は1回で読んだ結果を覚えておき、使い回します。</p>
+    <div class="pick" id="pick" role="group" aria-label="行の数">{#each rescans as r}<button type="button" data-i="{r.lines}" aria-pressed="{#if r.shown}true{:else}false{/if}">{r.lines}行</button>{/each}</div>
+    <figure><div id="rows">{#each rescans as r}{#if r.shown}<div class="two" data-i="{r.lines}">{r.body}</div>{:else}<div class="two" data-i="{r.lines}" hidden>{r.body}</div>{/if}{/each}</div>
+    <figcaption>帯1本が1回の読み取りで、長さが読んだ行数。行が2倍になると、以前は約4倍、今は2倍になります。</figcaption></figure>
+    <h3 style="margin-top:32px">256KB分並べたときの時間</h3>
+    <div class="slow"><div><span>並べたもの</span><span>以前</span><span>今</span></div>{#each slow as s}<div><code>{s.input}</code><span>{s.before}</span><span>{s.now}</span></div>{/each}</div>
+    <p class="note">どれも元のtidyでも遅い入力です。直し方はほぼ同じで、「探したけれど無かった」「ここまで調べた」を覚えます。遅い入力は、短い文字の組み合わせを無作為に作って何万通りも試し、見つけました。</p>
+    </article>
+    </div></div></section>
+    """)
+pub struct site.Parser {
+    close: Vec<site.Mark>
+    rescans: Vec<site.Rescan>
+    slow: Vec<site.SlowInput>
+}
+
+/// What didn't help, and what is left.
+@derive(artery.Template)
+@artery.html("""
+    <section class="end" id="none"><div class="band">
+    <div><h2>効かなかったこと</h2><ul>
+    <li><b>タブや続いた空白をSIMDで探す。</b>文のかたまりが短く、まとめる意味がありませんでした。</li>
+    <li><b>文字幅の計算と、表の余白埋めをまとめて処理する。</b>差が測れませんでした。</li>
+    <li><b>出力の場所を先に全部確保する。</b>変わりませんでした。</li>
+    <li><b>実際の文書の密度に合わせて、木や文字列の場所を確保する。</b>これも変わりませんでした。</li>
+    </ul><p>どれも元に戻してあります。</p></div>
+    <div><h2>まだ残っていること</h2><ul>
+    <li><b>実行の記録をもとに組み立て直す（PGO）。</b>128msが119msになりました。コードを変えるたびに記録を取り直すので、ふだんのビルドには入れていません。</li>
+    <li><b>多くのファイルを並行して整形する。</b>処理どうしで共有するものがないので、できるはずです。</li>
+    <li><b>wasmのサイズ。</b>ほとんど空だった文字の表を詰めるなどして、259KBから253KBになりました。</li>
+    </ul></div>
+    <p class="foot">結果は、実ファイル272個と多数の無作為な入力でRust版と比べ、Rust版が落ちる入力を除いて同じでした。測定は2コアのIntel Xeon 2.1GHzの共有マシン。詳しい記録（英語）は<a href="https://github.com/tkoyasak/blood-playground/blob/main/pkg/tidy/PERFORMANCE.md">PERFORMANCE.md</a>にあります。</p>
+    </div></section>
+    """)
+pub struct site.End {}

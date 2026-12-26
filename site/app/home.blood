@@ -1,0 +1,71 @@
+/// The list of pages, from data: a project per section, and a link per page.
+namespace site
+
+/// A page about a project. `bars` is the little chart beside its link, in percent.
+pub struct site.PageLink {
+    pub slug: str
+    pub title: str
+    pub blurb: str
+    pub bars: Vec<artery.SafeHtml>
+}
+
+/// A project, whose pages are at /<name>/<slug>. `code` is where its source is.
+pub struct site.Project {
+    pub name: str
+    pub blurb: str
+    pub code: str
+    pub pages: Vec<site.PageLink>
+}
+
+/// Every project and its pages, in the order the list shows them. Add a new page here.
+pub fn site.projects() -> Vec<site.Project> {
+    [
+        site.Project {
+            name: "tidy",
+            blurb: "MarkdownをPrettierの書き方に整えるプログラム。",
+            code: "https://github.com/tkoyasak/blood-playground/tree/main/pkg/tidy",
+            pages: [
+                site.PageLink {
+                    slug: "optimizations",
+                    title: "Blood版tidyの最適化",
+                    blurb: "速くするためにやったことを、最初の移植版から順に図で説明します。文字を押すと、SIMDの計算を1行ずつたどれます。",
+                    bars: [site.strip(100, 100), site.strip(90, 100), site.strip(72, 100), site.strip(58, 100), site.strip(52, 100)],
+                },
+            ],
+        },
+    ]
+}
+
+@derive(artery.Template)
+@artery.html("""
+    <header>
+    <h1>blood-playground</h1>
+    <p>新しい言語<a href="https://github.com/anomalyco/blood">Blood</a>で書いたものの置き場です。ここには、その仕組みを図で説明したページを並べています。</p>
+    </header>
+    <main>
+    {#each projects as p}<section>
+    <div>
+    <h2>{p.name}</h2>
+    <p>{p.blurb}<a href="{p.code}">コードを見る</a></p>
+    </div>
+    <div>
+    {#each p.pages as page}<a class="page" href="/{p.name}/{page.slug}">
+    <div>
+    <h3>{page.title}</h3>
+    <p>{page.blurb}</p>
+    <b>読む →</b>
+    </div>
+    <div class="fig" aria-hidden="true">{#each page.bars as bar}{bar}{/each}</div>
+    </a>{/each}
+    </div>
+    </section>{/each}
+    </main>
+    <footer><p>このサイトもBloodで書き、<a href="https://artery.blood.gives/">Artery</a>でCloudflare Workersに載せています。<a href="https://github.com/tkoyasak/blood-playground">GitHubのリポジトリ</a></p></footer>
+    """)
+pub struct site.Home {
+    projects: Vec<site.Project>
+}
+
+pub fn site.home_page() -> artery.Response {
+    site.page(200, "blood-playground", "新しい言語Bloodで書いたものと、その仕組みを図で説明したページの一覧。", "/home.css", artery.render(site.Home { projects: site.projects() }))
+}

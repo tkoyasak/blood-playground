@@ -1,0 +1,54 @@
+namespace site
+
+priv fn get(path: str) -> artery.Response needs { site.App } {
+    site.App.handle(artery.Request.of("GET", path))
+}
+
+test "the list links to every page, and every link works" {
+    provide { artery.Testing, site.App.Live } {
+        let res = get("/")
+        assert res.status == 200
+        assert res.headers.get("content-type") == .Some("text/html; charset=utf-8")
+        let body: str = res.text_body()
+        assert body.starts_with("<!doctype html>") && body.contains("<h1>blood-playground</h1>")
+        for p in site.projects() {
+            for page in p.pages {
+                assert body.contains("<a class=\"page\" href=\"/${p.name}/${page.slug}\">")
+                let there = get("/${p.name}/${page.slug}")
+                assert there.status == 200
+                assert there.text_body().contains("<title>${page.title}</title>")
+                assert there.text_body().contains("<a href=\"/\">blood-playground</a>")
+            }
+        }
+    }
+}
+
+test "a wrong address is a 404 page that escapes the path" {
+    provide { artery.Testing, site.App.Live } {
+        let res = get("/a%3Cb%3E")
+        assert res.status == 404
+        assert res.text_body().contains("<code>/a&lt;b&gt;</code>")
+    }
+}
+
+test "the byte table marks what tidy stops at" {
+    let hits: str = ""
+    for m in site.marks("XYZ[\\]^_`abcdefg", 0) { if m.hit { hits.push(m.shown) } }
+    assert hits == "[\\]_`"
+    assert site.first_stop("run `ls`") == 4
+    assert site.first_stop("abc") == 3
+}
+
+test "the figures arrive filled in" {
+    provide { artery.Testing, site.App.Live } {
+        let body: str = get("/tidy/optimizations").text_body()
+        // the chart, the sum for ` (60 in hex), and its column in the SIMD code
+        assert body.contains("<a href=\"#span\" class=\"now\"><span>コードスパンの確定など</span><i class=\"num\" style=\"width:calc(100% * 114 / 219)\">114</i></a>")
+        assert body.contains("<div class=\"work\" data-i=\"10\"><div class=\"\"><span>「`」の文字コードは16進数で 60。上の桁 6 の表</span>")
+        assert body.contains("<div class=\"work\" data-i=\"0\" hidden>")
+        assert body.contains("<span class=\"num\">4</span>文字飛ばした所")
+        // 12 lines: 78 read before, 12 now
+        assert body.contains("78<small> 行分</small>") && body.contains(">12<small> 行分</small>")
+        assert body.contains("<code>[a]: u &quot;</code>")
+    }
+}

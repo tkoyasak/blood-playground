@@ -1,0 +1,321 @@
+/// What the figures on /tidy/optimizations show, worked out here so that the page is complete as it
+/// arrives. The script in public/ only changes which part is picked.
+namespace site
+
+// --- Drawing ----------------------------------------------------------------------------
+
+/// A strip `n / of` as wide as its row. A template can't fill in a `style`, so this writes the
+/// markup itself, from numbers only.
+pub fn site.strip(n: u64, of: u64) -> artery.SafeHtml {
+    artery.SafeHtml.trusted("<i style=\"width:calc(100% * ${n} / ${of})\"></i>")
+}
+
+/// The same with `n` written in it.
+priv fn numbered_strip(n: u64, of: u64) -> artery.SafeHtml {
+    artery.SafeHtml.trusted("<i class=\"num\" style=\"width:calc(100% * ${n} / ${of})\">${n}</i>")
+}
+
+// --- The chart at the top ---------------------------------------------------------------
+
+/// A version's time in ms, linked to the part of the page about it.
+@derive(artery.Template)
+@artery.html("""
+    <a href="#{about}" class="{kind}"><span>{label}</span>{strip}</a>
+    """)
+pub struct site.Bar {
+    label: str
+    about: str
+    /// "now", "ref" (for comparison) or "".
+    kind: str
+    strip: artery.SafeHtml
+}
+
+priv fn bar(label: str, ms: u64, about: str, kind: str) -> site.Bar {
+    site.Bar { label: label.clone(), about: about.clone(), kind: kind.clone(), strip: numbered_strip(ms, 219) }
+}
+
+/// The versions measured on the first day.
+pub fn site.first_day() -> Vec<site.Bar> {
+    [
+        bar("最初の移植版", 219, "table", ""),
+        bar("文字の種類を表で引く", 198, "table", ""),
+        bar("SIMD、小さいイベント、文字列の集約", 158, "simd", ""),
+        bar("小さいノード", 128, "node", ""),
+    ]
+}
+
+/// The versions measured on another day, not comparable with the first.
+pub fn site.later_day() -> Vec<site.Bar> {
+    [
+        bar("小さいノードまで（上の128と同じ版）", 135, "node", ""),
+        bar("コードスパンの確定など", 114, "span", "now"),
+        bar("参考：Rust版", 187, "none", "ref"),
+    ]
+}
+
+pub struct site.Stage {
+    pub name: str
+    pub what: str
+    pub sped_up: bool
+    pub how: str
+}
+
+pub fn site.stages() -> Vec<site.Stage> {
+    [
+        site.Stage { name: "元の文章", what: "Markdownの文字の列", sped_up: false, how: "" },
+        site.Stage { name: "行を読む", what: "段落やリストに分けて、木にする", sped_up: true, how: "文字の表、SIMD、小さいノード、コードスパン、1文字目" },
+        site.Stage { name: "仕上げる", what: "リンクや強調を決める", sped_up: true, how: "必要なときだけ動かす" },
+        site.Stage { name: "イベントの列", what: "木を順にたどった記録", sped_up: true, how: "40→16バイト" },
+        site.Stage { name: "整形して出力", what: "Prettierの書き方にそろえる", sped_up: true, how: "文字列の集約、読み直しの削減" },
+    ]
+}
+
+// --- Finding the bytes that mean something ----------------------------------------------
+
+/// The tables tidy uses (`INLINE_LOW` and `INLINE_HIGH` in pkg/tidy/cmark/block.blood): a byte
+/// means something when the entries for its low and high 4 bits share a bit.
+priv const LOW: [u8; 16] = [16, 2, 0, 0, 0, 0, 2, 0, 0, 0, 3, 8, 44, 9, 32, 8]
+priv const HIGH: [u8; 16] = [1, 0, 2, 4, 0, 8, 16, 32, 0, 0, 0, 0, 0, 0, 0, 0]
+
+priv fn low_digit(c: u8) -> u64 { (c & 15).to_u64() }
+priv fn high_digit(c: u8) -> u64 { (c >> 4).to_u64() }
+priv fn low_entry(c: u8) -> u64 { LOW[low_digit(c)].to_u64() }
+priv fn high_entry(c: u8) -> u64 { HIGH[high_digit(c)].to_u64() }
+priv fn shared_bits(c: u8) -> u64 { low_entry(c) & high_entry(c) }
+
+/// How far into `s` (ASCII) the first byte that means something is.
+pub fn site.first_stop(s: str) -> u64 {
+    for i in 0..s.len() { if shared_bits(s.byte(i)) != 0 { return i } }
+    s.len()
+}
+
+/// A character of a figure.
+pub struct site.Mark {
+    pub i: u64
+    pub shown: str
+    pub name: str
+    pub hit: bool
+    pub chosen: bool
+}
+
+/// The characters of `s` (ASCII), with the one at `chosen` picked.
+pub fn site.marks(s: str, chosen: u64) -> Vec<site.Mark> {
+    let out: Vec<site.Mark> = []
+    for i in 0..s.len() {
+        let c: str = s[i..i + 1].clone()
+        let space: bool = s.byte(i) == ' '
+        out.push(site.Mark {
+            i,
+            shown: if space { "␣" } else { c.clone() },
+            name: if space { "空白" } else { c.clone() },
+            hit: shared_bits(s.byte(i)) != 0,
+            chosen: i == chosen,
+        })
+    }
+    out
+}
+
+priv fn hex(n: u64) -> str {
+    let digits: str = "0123456789ABCDEF"
+    digits[n..n + 1].clone()
+}
+
+/// One line of the sum: what it is, and 8 bits drawn as squares.
+pub struct site.SumLine {
+    pub last: bool
+    pub text: str
+    pub bits: Vec<bool>
+}
+
+@derive(artery.Template)
+@artery.html("""
+    {#each lines as l}<div class="{#if l.last}r{/if}"><span>{l.text}</span><span class="bits">{#each l.bits as b}<i class="{#if b}b{/if}"></i>{/each}</span></div>{/each}
+    """)
+pub struct site.Sum {
+    lines: Vec<site.SumLine>
+}
+
+priv fn bits(n: u64) -> Vec<bool> {
+    let out: Vec<bool> = []
+    for k in 0..8u64 { out.push(((n >> (7 - k)) & 1) == 1) }
+    out
+}
+
+/// Something the script shows one of, by its `i`.
+pub struct site.Panel {
+    pub i: u64
+    pub shown: bool
+    pub body: site.Sum
+}
+
+/// How each character of `s` is tested, with the one at `chosen` on show.
+pub fn site.sums(s: str, chosen: u64) -> Vec<site.Panel> {
+    let out: Vec<site.Panel> = []
+    for m in site.marks(s, chosen) {
+        let c: u8 = s.byte(m.i)
+        let h: str = hex(high_digit(c))
+        let l: str = hex(low_digit(c))
+        let answer: str = if m.hit { "同じ位置に黒があるので、印" } else { "同じ位置に黒がないので、ふつうの文字" }
+        out.push(site.Panel {
+            i: m.i,
+            shown: m.chosen,
+            body: site.Sum { lines: [
+                site.SumLine { last: false, text: "「${m.name}」の文字コードは16進数で ${h}${l}。上の桁 ${h} の表", bits: bits(high_entry(c)) },
+                site.SumLine { last: false, text: "下の桁 ${l} の表", bits: bits(low_entry(c)) },
+                site.SumLine { last: true, text: answer, bits: bits(shared_bits(c)) },
+            ] },
+        })
+    }
+    out
+}
+
+// --- The SIMD code, line by line --------------------------------------------------------
+
+/// One value in a lane, which belongs to the column `mark` starts.
+pub struct site.Slot {
+    pub mark: site.Mark
+    pub value: str
+}
+
+/// A line of the code: what it does, the code, the CPU's instructions, and the lane it leaves. The
+/// first line's lane is buttons.
+@derive(artery.Template)
+@artery.html("""
+    <div><div><b>{title}</b><code>{code}</code><small>{cpu}</small></div><div class="lane">{#each lane as s}{#if buttons}<button type="button" data-i="{s.mark.i}" class="{#if s.mark.hit}k {/if}{#if s.mark.chosen}c{/if}" aria-pressed="{#if s.mark.chosen}true{:else}false{/if}" aria-label="{s.mark.name}">{s.value}</button>{:else}<span data-i="{s.mark.i}" class="{#if s.mark.hit}k {/if}{#if s.mark.chosen}c{/if}">{s.value}</span>{/if}{/each}</div></div>
+    """)
+pub struct site.Step {
+    title: str
+    code: str
+    cpu: str
+    buttons: bool
+    lane: Vec<site.Slot>
+}
+
+/// What a line of the code leaves in the lane for the character `m`, whose byte is `c`.
+priv enum LaneStep { Load, LowDigit, LowEntry, HighDigit, HighEntry, Shared, Mask }
+
+priv fn lane_value(stage: LaneStep, m: site.Mark, c: u8) -> str {
+    match stage {
+        .Load => m.shown.clone(),
+        .LowDigit => hex(low_digit(c)),
+        .LowEntry => "${low_entry(c)}",
+        .HighDigit => hex(high_digit(c)),
+        .HighEntry => "${high_entry(c)}",
+        .Shared => "${shared_bits(c)}",
+        .Mask => if m.hit { "1" } else { "0" },
+    }
+}
+
+priv fn step(s: str, chosen: u64, stage: LaneStep, title: str, code: str, cpu: str) -> site.Step {
+    let lane: Vec<site.Slot> = []
+    for m in site.marks(s, chosen) {
+        let value: str = lane_value(stage, m, s.byte(m.i))
+        lane.push(site.Slot { mark: m.clone(), value })
+    }
+    site.Step { title: title.clone(), code: code.clone(), cpu: cpu.clone(), buttons: stage is .Load, lane }
+}
+
+/// The lines of the code that leave a lane, run on `s` (ASCII).
+pub fn site.simd_steps(s: str, chosen: u64) -> Vec<site.Step> {
+    [
+        step(s, chosen, .Load, "文字を読む", "v = load(s, i)", "vmovdqu"),
+        step(s, chosen, .LowDigit, "下の桁を取り出す", "v & 15", "vpand"),
+        step(s, chosen, .LowEntry, "下の桁で表を引く", "low = swizzle(LOW, …)", "vpshufb"),
+        step(s, chosen, .HighDigit, "上の桁を取り出す", "v >> 4", "vpsrlw + vpand"),
+        step(s, chosen, .HighEntry, "上の桁で表を引く", "high = swizzle(HIGH, …)", "vpshufb"),
+        step(s, chosen, .Shared, "2つを重ねる", "hit = low & high", "vpand"),
+        step(s, chosen, .Mask, "0でなければ1にする", "mask", "vpcmpeqb + vpmovmskb + not"),
+    ]
+}
+
+// --- Memory, 8 bytes to a row -----------------------------------------------------------
+
+/// `bytes` bytes holding `what`. `idle` ones are always 0, or padding.
+priv fn field(what: str, bytes: u64, idle: bool) -> artery.SafeHtml {
+    let class: str = if idle { "z" } else { "" }
+    artery.SafeHtml.trusted("<span style=\"grid-column:span ${bytes}\" class=\"${class}\">${what}</span>")
+}
+
+/// 64-bit fields whose upper half is always 0.
+priv fn wide_fields(names: [str]) -> Vec<artery.SafeHtml> {
+    let out: Vec<artery.SafeHtml> = []
+    for n in names {
+        out.push(field(n, 4, false))
+        out.push(field("0", 4, true))
+    }
+    out
+}
+
+pub fn site.event_before() -> Vec<artery.SafeHtml> {
+    let out = wide_fields(["始", "終", "値1", "値2"])
+    out.push(field("種類", 2, false))
+    out.push(field("", 6, true))
+    out
+}
+
+pub fn site.event_now() -> Vec<artery.SafeHtml> {
+    [field("始", 4, false), field("終", 4, false), field("値1", 4, false), field("値2", 2, false), field("種類", 2, false)]
+}
+
+pub fn site.node_before() -> Vec<artery.SafeHtml> {
+    let out = wide_fields(["子", "次", "始", "終", "値1", "値2"])
+    out.push(field("種", 1, false))
+    out.push(field("", 7, true))
+    out
+}
+
+pub fn site.node_now() -> Vec<artery.SafeHtml> {
+    [
+        field("子", 4, false), field("次", 4, false), field("始", 4, false), field("終", 4, false),
+        field("値1", 4, false), field("値2", 2, false), field("種", 1, false), field("", 1, true),
+    ]
+}
+
+// --- Reading the same lines again --------------------------------------------------------
+
+/// How much is read for `lines` definitions in a row: before, every line read the rest again.
+pub struct site.Rescan {
+    pub lines: u64
+    pub shown: bool
+    pub body: site.RescanFigure
+}
+
+@derive(artery.Template)
+@artery.html("""
+    <div><h3>以前</h3><div class="tri">{#each before as b}{b}{/each}</div><p class="num big" style="margin-top:14px">{total_before}<small> 行分</small></p></div><div><h3>今</h3><div class="tri k">{#each now as b}{b}{/each}</div><p class="num big red" style="margin-top:14px">{total_now}<small> 行分</small></p></div>
+    """)
+pub struct site.RescanFigure {
+    before: Vec<artery.SafeHtml>
+    total_before: u64
+    now: Vec<artery.SafeHtml>
+    total_now: u64
+}
+
+pub fn site.rescan(lines: u64, shown: bool) -> site.Rescan {
+    let before: Vec<artery.SafeHtml> = []
+    let now: Vec<artery.SafeHtml> = []
+    for i in 0..lines {
+        before.push(site.strip(lines - i, lines))
+        now.push(site.strip(if i == 0 { lines } else { 0 }, lines))
+    }
+    let total_before: u64 = lines * (lines + 1) / 2
+    site.Rescan { lines, shown, body: site.RescanFigure { before, total_before, now, total_now: lines } }
+}
+
+/// Input that was slow, and its times for 256 KB of it.
+pub struct site.SlowInput {
+    pub input: str
+    pub before: str
+    pub now: str
+}
+
+pub fn site.slow_inputs() -> Vec<site.SlowInput> {
+    [
+        site.SlowInput { input: "[a]: u", before: "40秒超", now: "15ms" },
+        site.SlowInput { input: "[a]:", before: "30秒", now: "10ms" },
+        site.SlowInput { input: "[a]: u \"", before: "18秒", now: "10ms" },
+        site.SlowInput { input: "[[a]]", before: "11秒", now: "20ms" },
+        site.SlowInput { input: "\\", before: "7.7秒", now: "9ms" },
+        site.SlowInput { input: "<!-- prettier-ignore-start -->", before: "1.7秒", now: "6ms" },
+    ]
+}

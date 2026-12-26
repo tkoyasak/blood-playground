@@ -1,0 +1,3 @@
+// app/ is the site; .artery/ is written by artery (the framework, and the Worker's entry). This is
+// a workspace of its own because Artery 0.3 needs Blood 0.0.19, and the repository uses a newer one.
+Workspace { members: ["app", ".artery/artery", ".artery/artery_host", ".artery/worker"] }

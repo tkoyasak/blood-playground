@@ -1,0 +1,80 @@
+/// The blood-playground site, an Artery app: the layout every page goes through, and the routes.
+/// The pages are in home.blood and optimizations.blood; styles and scripts are files in public/.
+namespace site
+
+/// Every page. `sheet` is the page's own stylesheet, after the shared one.
+@derive(artery.Template)
+@artery.html("""
+    <!doctype html>
+    <html lang="ja">
+    <head>
+    <meta charset="utf-8">
+    <title>{title}</title>
+    <meta name="description" content="{description}">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,400;112,700;112,800&amp;family=Noto+Sans+JP:wght@400;700;900&amp;display=swap">
+    <link rel="stylesheet" href="/site.css">
+    <link rel="stylesheet" href="{sheet}">
+    </head>
+    <body>
+    {content}
+    </body>
+    </html>
+    """)
+pub struct site.Layout {
+    title: str
+    description: str
+    sheet: str
+    content: artery.SafeHtml
+}
+
+/// A page in the layout, cached briefly by browsers.
+pub fn site.page(status: u16, title: str, description: str, sheet: str, move content: artery.SafeHtml) -> artery.Response {
+    let res = artery.Response.html(status, artery.render(site.Layout {
+        title: title.clone(),
+        description: description.clone(),
+        sheet: sheet.clone(),
+        content,
+    }))
+    res.headers.set("cache-control", "public, max-age=300")
+    res
+}
+
+@derive(artery.Routes)
+pub service site.App {
+    /// The list of pages.
+    @artery.get("/")
+    fn home() -> artery.Response
+
+    @artery.get("/tidy/optimizations")
+    fn optimizations() -> artery.Response
+
+    /// Anything else is a page of its own that says so.
+    @artery.get("/{*path}")
+    fn missing(path: str) -> artery.Response
+}
+
+pub layer site.App.Live: site.App {
+    fn home() -> artery.Response { site.home_page() }
+
+    fn optimizations() -> artery.Response { site.optimizations_page() }
+
+    fn missing(path: str) -> artery.Response { site.not_found(path) }
+}
+
+@derive(artery.Template)
+@artery.html("""
+    <header>
+    <h1>ページがありません</h1>
+    <p><code>/{path}</code> は見つかりませんでした。<a href="/">ページの一覧</a>から探してください。</p>
+    </header>
+    """)
+pub struct site.NotFound {
+    path: str
+}
+
+pub fn site.not_found(path: str) -> artery.Response {
+    site.page(404, "ページがありません", "このページは見つかりませんでした。", "/home.css", artery.render(site.NotFound { path: path.clone() }))
+}
