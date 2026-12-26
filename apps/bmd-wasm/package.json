@@ -28,7 +28,8 @@
 	},
 	"scripts": {
 		"build": "node build.mjs",
-		"test": "node --test test/*.test.mjs && tsc -p test && tsc -p test --lib es2022,dom"
+		"test": "node --test test/*.test.mjs && tsc -p test && tsc -p test --lib es2022,dom",
+		"prepack": "node build.mjs"
 	},
 	"devDependencies": {
 		"@types/node": "^24.0.0",

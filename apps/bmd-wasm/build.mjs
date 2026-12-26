@@ -1,5 +1,4 @@
-// Builds the files of the npm package that come from pkg/bmd: bmd.wasm, made smaller, and LICENSE. They are
-// in git, so that pnpm can install the package from the repository. GitHub Actions commits them after a change.
+// Builds what the npm package holds and git doesn't: bmd.wasm, made smaller, and LICENSE.
 // It needs `blood` and `wasm-ld` in PATH.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync, statSync } from "node:fs";

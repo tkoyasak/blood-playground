@@ -2,17 +2,7 @@
 
 A Markdown formatter in Prettier's style, as a WebAssembly module with types for TypeScript. It is [bmd](https://github.com/tkoyasak/blood-playground/tree/main/pkg/bmd), written in [Blood](https://github.com/anomalyco/blood), which began as an unofficial port of the Markdown formatter in [lukeed/tidy](https://github.com/lukeed/tidy).
 
-## Install it
-
-It is an npm package that isn't on npmjs.com. pnpm can take it from the repository:
-
-```sh
-pnpm add "github:tkoyasak/blood-playground#main&path:/apps/bmd-wasm"
-```
-
-The lock file keeps the commit. Put a commit or the tag of a release in place of `main` to choose one.
-
-npm can't take a folder of a repository, so it needs a package from the [releases](https://github.com/tkoyasak/blood-playground/releases), whose notes have the whole command:
+It is an npm package that is on GitHub's [releases](https://github.com/tkoyasak/blood-playground/releases), not on npmjs.com. Each release is named by its date and commit, and its notes have the command to install it:
 
 ```sh
 npm install https://github.com/tkoyasak/blood-playground/releases/download/<release>/bmd-wasm.tgz
@@ -23,8 +13,6 @@ npm 12 refuses packages from an address unless the project allows it, with this 
 ```ini
 allow-remote=root
 ```
-
-## Use it
 
 ```ts
 import init, { format } from "bmd-wasm";
@@ -65,9 +53,7 @@ This needs [Blood](https://github.com/anomalyco/blood), `wasm-ld`, and Node.js 2
 npm install
 npm run build    # writes bmd.wasm and LICENSE
 npm test         # runs it, and checks the types
-npm pack         # packs what a release holds
+npm pack         # builds it, and packs what a release holds
 ```
-
-Both files are in git, for pnpm. After a push that changes them, GitHub Actions tests the package and commits the new ones, so there is no need to do it by hand.
 
 [RELEASING.md](https://github.com/tkoyasak/blood-playground/blob/main/apps/bmd-wasm/RELEASING.md) says how to release a version.

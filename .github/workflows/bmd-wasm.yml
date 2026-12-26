@@ -1,5 +1,4 @@
-# Builds and tests bmd and its npm package, bmd-wasm. If a push changed what bmd.wasm is built from, the new
-# one is committed to the same branch, once the tests pass. Run by hand on main, with the "Run workflow" button,
+# Builds and tests bmd and its npm package, bmd-wasm. Run by hand on main, with the "Run workflow" button,
 # it also releases the package on GitHub. See apps/bmd-wasm/RELEASING.md.
 name: bmd-wasm
 
@@ -21,8 +20,6 @@ jobs:
     timeout-minutes: 20
     env:
       BLOOD_VERSION: "0.0.23"
-    outputs:
-      changed: ${{ steps.changed.outputs.changed }}
     steps:
       - uses: actions/checkout@v7
 
@@ -61,61 +58,13 @@ jobs:
           npm pack --ignore-scripts
           mv bmd-wasm-*.tgz bmd-wasm.tgz
 
-      - name: Compare with the files in git
-        id: changed
-        working-directory: apps/bmd-wasm
-        run: |
-          if git diff --exit-code --stat -- bmd.wasm LICENSE; then exit 0; fi
-          if [ "$GITHUB_EVENT_NAME" != push ]; then
-            echo "::error::bmd.wasm or LICENSE in git is out of date. Wait for the workflow of the last push to commit them."
-            exit 1
-          fi
-          echo "changed=true" >> "$GITHUB_OUTPUT"
-
-      - if: steps.changed.outputs.changed == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: built
-          path: |
-            apps/bmd-wasm/bmd.wasm
-            apps/bmd-wasm/LICENSE
-
       - uses: actions/upload-artifact@v7
         with:
           name: bmd-wasm
           path: apps/bmd-wasm/bmd-wasm.tgz
           if-no-files-found: error
 
-  # This job and the next are apart from the build, so that only they can write to the repository.
-  # A push with this token starts no workflows, so it doesn't go round in circles.
-  commit:
-    needs: build
-    if: needs.build.outputs.changed == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      # The newest commit of the branch, which may be after the one that was built. That one has a run of
-      # its own, after this, if it changes the package again.
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.ref_name }}
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: built
-          path: apps/bmd-wasm
-
-      - name: Commit
-        run: |
-          git add apps/bmd-wasm/bmd.wasm apps/bmd-wasm/LICENSE
-          if git diff --cached --quiet; then exit 0; fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit --message "Rebuild bmd.wasm for ${GITHUB_SHA::7}"
-          git push
-
+  # Apart from the build, so that only this job can write to the repository
   release:
     needs: build
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
