@@ -13,8 +13,10 @@ Call it through `tidy.mjs`:
 import { load } from "./tidy.mjs";
 
 const format = await load(fetch("tidy.wasm"));
-format("* a\n* b\n", "wrap=always width=60");
+format("* a\n* b\n", { wrap: "always", width: 60 });
 ```
+
+It has types for TypeScript, in `tidy.d.mts`, so an editor lists the options and a wrong one is an error. The options can also be a string, as on the command line: `"wrap=always width=60"`.
 
 Binaryen's `wasm-opt` makes it smaller, about 218 KB, or 96 KB with gzip:
 
