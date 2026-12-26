@@ -4,7 +4,7 @@ Things written in [Blood](https://github.com/anomalyco/blood), checked with Bloo
 
 | Path                               | What it is                                                                                |
 | ---------------------------------- | ----------------------------------------------------------------------------------------- |
-| [`pkg/tidy`](pkg/tidy)             | A Markdown formatter, an unofficial port of [lukeed/tidy](https://github.com/lukeed/tidy) |
+| [`pkg/tidy`](pkg/tidy)             | A Markdown formatter that began as an unofficial port of [lukeed/tidy](https://github.com/lukeed/tidy) |
 | [`apps/tidy-cli`](apps/tidy-cli)   | Its command line                                                                          |
 | [`apps/tidy-wasm`](apps/tidy-wasm) | Its WebAssembly build                                                                     |
 

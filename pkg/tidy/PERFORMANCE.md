@@ -1,6 +1,6 @@
 # Performance
 
-What was done to make the port fast, in the order it was done, with what didn't help. None of it changes the output, except where the original panics (see [Input that used to take forever](#input-that-used-to-take-forever)).
+What was done to make this fast, in the order it was done, with what didn't help. None of it changes the output, except where the original panics (see [Input that used to take forever](#input-that-used-to-take-forever)).
 
 ## Results
 
