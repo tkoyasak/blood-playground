@@ -54,10 +54,6 @@ pub service site.App {
     @artery.get("/bmd/optimizations")
     fn optimizations() -> artery.Response
 
-    /// Where that page was while bmd was named tidy.
-    @artery.get("/tidy/optimizations")
-    fn moved() -> artery.Response
-
     /// Anything else is a page of its own that says so.
     @artery.get("/{*path}")
     fn missing(path: str) -> artery.Response
@@ -67,12 +63,6 @@ pub layer site.App.Live: site.App {
     fn home() -> artery.Response { site.home_page() }
 
     fn optimizations() -> artery.Response { site.optimizations_page() }
-
-    fn moved() -> artery.Response {
-        let res = artery.Response.redirect("/bmd/optimizations")
-        res.status = 308
-        res
-    }
 
     fn missing(path: str) -> artery.Response { site.not_found(path) }
 }

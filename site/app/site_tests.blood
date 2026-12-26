@@ -24,14 +24,6 @@ test "the list links to every page, and every link works" {
     }
 }
 
-test "the old address leads to the new one" {
-    provide { artery.Testing, site.App.Live } {
-        let res = get("/tidy/optimizations")
-        assert res.status == 308
-        assert res.headers.get("location") == .Some("/bmd/optimizations")
-    }
-}
-
 test "a wrong address is a 404 page that escapes the path" {
     provide { artery.Testing, site.App.Live } {
         let res = get("/a%3Cb%3E")
