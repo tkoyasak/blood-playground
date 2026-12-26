@@ -27,7 +27,7 @@ pub fn site.optimizations_page() -> artery.Response {
                 rescans: [site.rescan(6, false), site.rescan(12, true), site.rescan(24, false)],
                 slow: site.slow_inputs(),
             },
-            end: site.End {},
+            end: site.End { blood: site.BLOOD },
         }),
     )
 }
@@ -267,9 +267,11 @@ pub struct site.Parser {
     <div><h2>まだ残っていること</h2><ul>
     <li><b>実行の記録をもとに組み立て直す（PGO）。</b>128msが119msになりました。コードを変えるたびに記録を取り直すので、ふだんのビルドには入れていません。</li>
     <li><b>多くのファイルを並行して整形する。</b>処理どうしで共有するものがないので、できるはずです。</li>
-    <li><b>wasmのサイズ。</b>ほとんど空だった文字の表を詰めるなどして、259KBから253KBになりました。</li>
+    <li><b>wasmのサイズ。</b>ほとんど空だった文字の表を詰めるなどして、259KBから253KBになりました。Bloodを0.0.23に上げると、コードはそのままで218KBまで縮みました。</li>
     </ul></div>
-    <p class="foot">結果は、実ファイル272個と多数の無作為な入力でRust版と比べ、Rust版が落ちる入力を除いて同じでした。測定は2コアのIntel Xeon 2.1GHzの共有マシン。詳しい記録（英語）は<a href="https://github.com/tkoyasak/blood-playground/blob/main/pkg/tidy/PERFORMANCE.md">PERFORMANCE.md</a>にあります。</p>
+    <p class="foot">結果は、実ファイル272個と多数の無作為な入力でRust版と比べ、Rust版が落ちる入力を除いて同じでした。測定は2コアのIntel Xeon 2.1GHzの共有マシンで、Bloodは0.0.22です。0.0.23でも速さは変わりませんでした（同じ日に測って105msと103ms）。いまはBlood {blood}で動作を確かめています。詳しい記録（英語）は<a href="https://github.com/tkoyasak/blood-playground/blob/main/pkg/tidy/PERFORMANCE.md">PERFORMANCE.md</a>にあります。</p>
     </div></section>
     """)
-pub struct site.End {}
+pub struct site.End {
+    blood: str
+}

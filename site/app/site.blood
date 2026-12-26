@@ -2,6 +2,9 @@
 /// The pages are in home.blood and optimizations.blood; styles and scripts are files in public/.
 namespace site
 
+/// The version of Blood that everything here is checked with, as the pages name it.
+pub const site.BLOOD: str = "0.0.23"
+
 /// Every page. `sheet` is the page's own stylesheet, after the shared one.
 @derive(artery.Template)
 @artery.html("""

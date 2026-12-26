@@ -11,6 +11,7 @@ test "the list links to every page, and every link works" {
         assert res.headers.get("content-type") == .Some("text/html; charset=utf-8")
         let body: str = res.text_body()
         assert body.starts_with("<!doctype html>") && body.contains("<h1>blood-playground</h1>")
+        assert body.contains(">Blood ${site.BLOOD}</a>")
         for p in site.projects() {
             for page in p.pages {
                 assert body.contains("<a class=\"page\" href=\"/${p.name}/${page.slug}\">")

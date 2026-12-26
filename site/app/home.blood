@@ -41,6 +41,7 @@ pub fn site.projects() -> Vec<site.Project> {
     <header>
     <h1>blood-playground</h1>
     <p>新しい言語<a href="https://github.com/anomalyco/blood">Blood</a>で書いたものの置き場です。ここには、その仕組みを図で説明したページを並べています。</p>
+    <p><a href="https://github.com/anomalyco/blood/releases/tag/v{blood}">Blood {blood}</a>で動作を確かめています。</p>
     </header>
     <main>
     {#each projects as p}<section>
@@ -63,9 +64,10 @@ pub fn site.projects() -> Vec<site.Project> {
     <footer><p>このサイトもBloodで書き、<a href="https://artery.blood.gives/">Artery</a>でCloudflare Workersに載せています。<a href="https://github.com/tkoyasak/blood-playground">GitHubのリポジトリ</a></p></footer>
     """)
 pub struct site.Home {
+    blood: str
     projects: Vec<site.Project>
 }
 
 pub fn site.home_page() -> artery.Response {
-    site.page(200, "blood-playground", "新しい言語Bloodで書いたものと、その仕組みを図で説明したページの一覧。", "/home.css", artery.render(site.Home { projects: site.projects() }))
+    site.page(200, "blood-playground", "新しい言語Bloodで書いたものと、その仕組みを図で説明したページの一覧。", "/home.css", artery.render(site.Home { blood: site.BLOOD, projects: site.projects() }))
 }
