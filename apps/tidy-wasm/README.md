@@ -2,6 +2,12 @@
 
 A Markdown formatter in Prettier's style, as a WebAssembly module with types for TypeScript. It is [tidy](https://github.com/tkoyasak/blood-playground/tree/main/pkg/tidy), written in [Blood](https://github.com/anomalyco/blood), which began as an unofficial port of the Markdown formatter in [lukeed/tidy](https://github.com/lukeed/tidy).
 
+It is an npm package that is on GitHub's [releases](https://github.com/tkoyasak/blood-playground/releases), not on npmjs.com:
+
+```sh
+npm install https://github.com/tkoyasak/blood-playground/releases/download/tidy-wasm-v0.1.0/tidy-wasm-0.1.0.tgz
+```
+
 ```ts
 import init, { format } from "tidy-wasm";
 
@@ -41,7 +47,7 @@ This needs [Blood](https://github.com/anomalyco/blood), `wasm-ld`, and Node.js 2
 npm install
 npm run build    # writes tidy.wasm and LICENSE
 npm test         # runs it, and checks the types
-npm pack         # builds it, and packs what npm would get
+npm pack         # builds it, and packs what a release holds
 ```
 
-[RELEASING.md](https://github.com/tkoyasak/blood-playground/blob/main/apps/tidy-wasm/RELEASING.md) says how a version gets to npm.
+[RELEASING.md](https://github.com/tkoyasak/blood-playground/blob/main/apps/tidy-wasm/RELEASING.md) says how to release a version.

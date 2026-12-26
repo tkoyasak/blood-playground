@@ -1,6 +1,7 @@
 {
 	"name": "tidy-wasm",
 	"version": "0.1.0",
+	"private": true,
 	"description": "A fast Markdown formatter in Prettier's style, written in Blood and compiled to WebAssembly",
 	"keywords": ["markdown", "formatter", "prettier", "wasm", "webassembly", "blood"],
 	"license": "MIT",
@@ -24,9 +25,6 @@
 	"sideEffects": false,
 	"engines": {
 		"node": ">=22.3"
-	},
-	"publishConfig": {
-		"access": "public"
 	},
 	"scripts": {
 		"build": "node build.mjs",

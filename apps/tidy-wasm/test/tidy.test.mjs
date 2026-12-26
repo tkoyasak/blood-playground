@@ -85,5 +85,7 @@ test("the types list the options that the formatter knows", async () => {
 
 test("the versions are the same", () => {
   const { version } = JSON.parse(readFileSync(file("../package.json"), "utf8"));
-  assert.match(readFileSync(file("../package.blood"), "utf8"), new RegExp(`version: "${version.replaceAll(".", "\\.")}"`));
+  assert.equal(JSON.parse(readFileSync(file("../package-lock.json"), "utf8")).version, version);
+  assert.ok(readFileSync(file("../package.blood"), "utf8").includes(`version: "${version}"`));
+  assert.ok(readFileSync(file("../README.md"), "utf8").includes(`/tidy-wasm-v${version}/tidy-wasm-${version}.tgz`));
 });
