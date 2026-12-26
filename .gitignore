@@ -9,7 +9,8 @@
 
 # Build outputs
 *.wasm
+# Except this one, so that the package can be installed from the repository
+!/apps/bmd-wasm/bmd.wasm
 /bin/
 node_modules/
 *.tgz
-/apps/bmd-wasm/LICENSE

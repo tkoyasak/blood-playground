@@ -65,7 +65,7 @@ The site is <https://blood.tkoyasak.workers.dev/>, an Artery app (a Cloudflare W
 ## After moving to a new version of Blood
 
 1. Read `share/migrations/UPGRADE.md` in the new toolchain. Run `blood check`, `blood test`, and `blood lint` at the root, and `npx artery test` and `npx artery build` in `site/`.
-2. Check that the output of `bmd` hasn't changed. Measure its speed with both versions in one session, and the size of the WebAssembly module (`npm run build` in `apps/bmd-wasm`). Run `npm test` there too.
+2. Check that the output of `bmd` hasn't changed. Measure its speed with both versions in one session, and the size of the WebAssembly module (`npm run build` in `apps/bmd-wasm`). Run `npm test` there too, and commit the `bmd.wasm` it built.
 3. Change the version everywhere it is written: the root `README.md`, `site.BLOOD` in `site/app/site.blood` (the pages show it), `BLOOD_VERSION` in `.github/workflows/site.yml` and `.github/workflows/bmd-wasm.yml`, and `site/README.md`.
 4. Where the new version changed a result, update the size in `apps/bmd-wasm/README.md`, and add the result to `pkg/bmd/PERFORMANCE.md` and the page about it. Keep the old numbers, with the version they were measured with.
 

@@ -54,6 +54,10 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
+          if ! git diff --exit-code --stat -- bmd.wasm LICENSE; then
+            echo "::error::bmd.wasm or LICENSE is out of date. Run npm run build in apps/bmd-wasm, and commit them."
+            exit 1
+          fi
           npm test
           npm pack --ignore-scripts
           mv bmd-wasm-*.tgz bmd-wasm.tgz
