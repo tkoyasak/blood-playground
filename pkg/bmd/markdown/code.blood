@@ -1,0 +1,122 @@
+/// Code blocks, code spans, and front matter.
+namespace bmd.markdown
+
+/// The opening fence of the fenced code block at `at`.
+fn opening_fence(s: [u8], at: u64) -> Vec<u8> {
+    let i = at
+    while i < s.len && blankish(s[i]) { i += 1 }
+    let c: u8 = if bmd.cmark.is(s, i, '~') { '~' } else { '`' }
+    repeat(c, std.num.max(bmd.cmark.run(s, i, c), 3))
+}
+
+fn repeat(c: u8, n: u64) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for _ in 0..n { out.push(c) }
+    move out
+}
+
+fn longest(text: [u8], c: u8) -> u64 {
+    let best: u64 = 0
+    let n: u64 = 0
+    for b in text {
+        n = if b == c { n + 1 } else { 0 }
+        best = std.num.max(best, n)
+    }
+    best
+}
+
+fn Writer.fenced(mut w: Writer, d: bmd.cmark.Doc) needs { Embed } {
+    let info = trim(d.texts.at(w.info))
+    let n: u64 = 0
+    while n < info.len {
+        let (cp, size) = bmd.cmark.scalar(info, n)
+        if bmd.cmark.unicode_white(cp) { break }
+        n = n + size
+    }
+    let lang = info[0..n]
+    let meta = trim_start(info[n..info.len])
+    let text = std.mem.take(mut w.code)
+    if lang.len > 0 {
+        let room = less(w.options.width, w.indent())
+        if Embed.code(std.text.from_utf8_lossy(lang), std.text.from_utf8_lossy(text), room) is .Some(done) {
+            text = std.bytes.of_str(done)
+            if done.len() > 0 && !done.ends_with("\n") { text.push('\n') }
+        }
+    }
+    let c: u8 = match w.options.fence { .Keep => w.fence[0], .Backtick => '`', .Tilde => '~' }
+    if c == '`' && bmd.cmark.seek(info, 0, '`') < info.len { c = '~' }
+    let keep = w.options.fence == .Keep
+    let fence = repeat(c, std.num.max(if keep { w.fence.len() } else { 3 }, longest(text, c) + 1))
+    w.write(fence)
+    if keep { w.write(info) } else if lang.len > 0 {
+        w.write(lang)
+        if meta.len > 0 {
+            w.write(" ")
+            w.write(meta)
+        }
+    }
+    w.newline()
+    w.lines(text, true)
+    w.finish()
+    w.write(fence)
+    w.newline()
+}
+
+/// Write front matter as written, unless the caller formats it.
+fn Writer.front(mut w: Writer, s: [u8], f: Front) needs { Embed } {
+    let lang = if f.lang_end > f.lang { std.text.from_utf8_lossy(s[f.lang..f.lang_end]) } else if s[0] == '+' { "toml" } else { "yaml" }
+    let text = std.text.from_utf8_lossy(s[f.text..f.text_end])
+    if Embed.code(lang, text, w.options.width) is .Some(done) { text = done.clone() }
+    w.out.push_bytes(s[0..f.open])
+    w.out.push('\n')
+    w.out.push_str(text)
+    if text.len() > 0 && !text.ends_with("\n") { w.out.push('\n') }
+    w.out.push_bytes(s[f.end - 3..f.end])
+    w.out.push('\n')
+    w.start = true
+    w.end()
+}
+
+/// Whether `text` has a run of exactly `n` backticks.
+fn has_run(text: [u8], n: u64) -> bool {
+    let i: u64 = 0
+    while true {
+        i = bmd.cmark.seek(text, i, '`')
+        if i >= text.len { break }
+        let size = bmd.cmark.run(text, i, '`')
+        if size == n { return true }
+        i = i + size + 1
+    }
+    false
+}
+
+fn breaks(c: u8) -> bool { c == ' ' || c == '\n' }
+
+/// A code span as Prettier writes it, or `None` when `raw` already is: the fewest backticks that no run
+/// inside matches, padded with a space only where the content needs one. A `joined` span is written
+/// from its parsed value, where each line break is one space.
+fn code_span(raw: [u8], value: [u8], joined: bool) -> Option<Vec<u8>> {
+    let ticks = bmd.cmark.run(raw, 0, '`')
+    let inner = raw[ticks..raw.len - ticks]
+    let text = inner
+    let n = inner.len
+    if n >= 2 && breaks(inner[0]) && breaks(inner[n - 1]) {
+        for c in inner { if !breaks(c) && c != '\r' { text = inner[1..n - 1]; break } }
+    }
+    let fewest: u64 = 1
+    while has_run(value, fewest) { fewest += 1 }
+    let pad = false
+    let m = value.len
+    if m > 0 {
+        pad = value[0] == '`' || value[m - 1] == '`'
+        if !pad && breaks(value[0]) && breaks(value[m - 1]) { for c in value { if !breaks(c) { pad = true; break } } }
+    }
+    let spaced = n > 0 && inner[0] == ' ' && inner[n - 1] == ' '
+    if !joined && ticks == fewest && (text.len < n) == pad && (!pad || spaced) { return .None }
+    let out = repeat('`', fewest)
+    if pad { out.push(' ') }
+    out.push_bytes(if joined { value } else { text })
+    if pad { out.push(' ') }
+    for _ in 0..fewest { out.push('`') }
+    .Some(move out)
+}

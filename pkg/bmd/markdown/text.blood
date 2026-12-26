@@ -1,0 +1,159 @@
+/// Byte helpers shared by the writer.
+namespace bmd.markdown
+
+pub const NONE: u64 = bmd.cmark.NONE
+
+pub fn less(a: u64, b: u64) -> u64 { if a > b { a - b } else { 0 } }
+pub fn same(a: [u8], b: [u8]) -> bool { a.len == b.len && bmd.cmark.has(a, 0, b) }
+pub fn blankish(c: u8) -> bool { c == ' ' || c == '\t' }
+pub fn quoted(c: u8) -> bool { c == ' ' || c == '\t' || c == '>' }
+
+/// The first `word` in `s` from `at`, or `NONE`.
+pub fn seek(s: [u8], at: u64, word: [u8]) -> u64 { bmd.cmark.find(s, at, s.len, word) }
+
+/// Where the line holding `at` starts.
+pub fn line_start(s: [u8], at: u64) -> u64 {
+    let i = at
+    while i > 0 && s[i - 1] != '\n' { i -= 1 }
+    i
+}
+
+/// Where the line holding `at` ends, before its `\n`.
+pub fn line_end(s: [u8], at: u64) -> u64 { bmd.cmark.seek(s, at, '\n') }
+
+/// The text without the white space at its end, as Unicode has it.
+pub fn trim_end(s: [u8]) -> [u8] from { s } {
+    let n = s.len
+    while n > 0 {
+        if s[n - 1] < 128 {
+            if !bmd.cmark.white(s[n - 1]) { break }
+            n -= 1
+        } else {
+            let from = n - 1
+            while from > 0 && (s[from] & 0xc0) == 0x80 { from -= 1 }
+            let (cp, _) = bmd.cmark.scalar(s, from)
+            if !bmd.cmark.unicode_white(cp) { break }
+            n = from
+        }
+    }
+    s[0..n]
+}
+
+pub fn trim_start(s: [u8]) -> [u8] from { s } {
+    let i: u64 = 0
+    while i < s.len {
+        let (cp, n) = bmd.cmark.scalar(s, i)
+        if !bmd.cmark.unicode_white(cp) { break }
+        i = i + n
+    }
+    s[i..s.len]
+}
+
+pub fn trim(s: [u8]) -> [u8] from { s } { trim_start(trim_end(s)) }
+
+/// The text without the spaces, tabs and quote markers at its start.
+pub fn unquote(s: [u8]) -> [u8] from { s } {
+    let i: u64 = 0
+    while i < s.len && quoted(s[i]) { i += 1 }
+    s[i..s.len]
+}
+
+/// Whether a line holds nothing but spaces, a carriage return, and quote markers.
+pub fn hollow(s: [u8]) -> bool {
+    for c in s { if !quoted(c) && c != '\r' { return false } }
+    true
+}
+
+/// Whether a backslash escapes the character at `at`.
+pub fn escaped(s: [u8], at: u64) -> bool {
+    let n: u64 = 0
+    while n < at && s[at - 1 - n] == '\\' { n += 1 }
+    n % 2 == 1
+}
+
+/// `escaped`, for places that only go forward. It keeps the last count, so a long run of backslashes is
+/// counted once.
+fn Writer.slashed(mut w: Writer, s: [u8], at: u64) -> bool {
+    let from = if w.slashes.start <= at { w.slashes.start } else { 0 }
+    let i = at
+    while i > from && s[i - 1] == '\\' { i -= 1 }
+    let n = at - i + (if i == w.slashes.start { w.slashes.end } else { 0 })
+    w.slashes = Range { start: at, end: n }
+    n % 2 == 1
+}
+
+/// Whether a blank line separates the block that ended at `last` from the one starting at `at`.
+pub fn blank(s: [u8], last: u64, at: u64) -> bool {
+    let end = last
+    while end > 0 && (quoted(s[end - 1]) || s[end - 1] == '\n' || s[end - 1] == '\r') { end -= 1 }
+    let i = bmd.cmark.next_line(s, end)
+    let to = line_start(s, at)
+    while i < to {
+        let stop = std.num.min(line_end(s, i), to)
+        if hollow(s[i..stop]) { return true }
+        i = stop + 1
+    }
+    false
+}
+
+/// `s` with each run of spaces and tabs as one space. Text between such runs is copied whole.
+pub fn collapse(s: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(s.len)
+    let from: u64 = 0
+    let i: u64 = 0
+    while i < s.len {
+        let c = s[i]
+        i += 1
+        if c > ' ' { continue }
+        if c == '\t' || (c == ' ' && i < s.len && blankish(s[i])) {
+            out.push_bytes(s[from..i - 1])
+            out.push(' ')
+            while i < s.len && blankish(s[i]) { i += 1 }
+            from = i
+        }
+    }
+    out.push_bytes(s[from..s.len])
+    move out
+}
+
+/// Whether `s` has no tab, no two spaces in a row, and no `{`, so it is written as it is.
+pub fn settled(s: [u8]) -> bool {
+    let space = false
+    for c in s {
+        if c == '\t' || c == '{' || (space && c == ' ') { return false }
+        space = c == ' '
+    }
+    true
+}
+
+/// `label` with each run of white space as one space.
+pub fn squash(label: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(label.len)
+    let space = false
+    for c in label {
+        let now = bmd.cmark.white(c) && c != 11
+        if !(now && space) { out.push(if now { ' ' } else { c }) }
+        space = now
+    }
+    move out
+}
+
+/// Whether `cp` is Chinese or Japanese, which Prettier never breaks a line beside.
+pub fn cj(c: u32) -> bool {
+    (c >= 0x2e80 && c <= 0x2fdf) || (c >= 0x3000 && c <= 0x303f) || (c >= 0x3040 && c <= 0x30ff) || (c >= 0x3100 && c <= 0x312f)
+        || (c >= 0x31a0 && c <= 0x31ff) || (c >= 0x3200 && c <= 0x32ff) || (c >= 0x3400 && c <= 0x4dbf)
+        || (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f)
+        || (c >= 0xff00 && c <= 0xffef) || (c >= 0x20000 && c <= 0x3ffff)
+}
+
+/// The first scalar of `s` and the last, or 0 for none.
+pub fn first(s: [u8]) -> u32 {
+    if s.len == 0 { return 0 }
+    let (cp, _) = bmd.cmark.scalar(s, 0)
+    cp
+}
+pub fn last(s: [u8]) -> u32 { if s.len == 0 { 0 } else { bmd.cmark.scalar_before(s, s.len) } }
+
+pub fn alphanumeric(c: u32) -> bool {
+    if c < 128 { bmd.cmark.alnum(c.to_u8()) } else { std.text.is_alphanumeric(std.text.Char(c)) }
+}

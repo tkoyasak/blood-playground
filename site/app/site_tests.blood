@@ -24,6 +24,14 @@ test "the list links to every page, and every link works" {
     }
 }
 
+test "the old address leads to the new one" {
+    provide { artery.Testing, site.App.Live } {
+        let res = get("/tidy/optimizations")
+        assert res.status == 308
+        assert res.headers.get("location") == .Some("/bmd/optimizations")
+    }
+}
+
 test "a wrong address is a 404 page that escapes the path" {
     provide { artery.Testing, site.App.Live } {
         let res = get("/a%3Cb%3E")
@@ -32,7 +40,7 @@ test "a wrong address is a 404 page that escapes the path" {
     }
 }
 
-test "the byte table marks what tidy stops at" {
+test "the byte table marks what bmd stops at" {
     let hits: str = ""
     for m in site.marks("XYZ[\\]^_`abcdefg", 0) { if m.hit { hits.push(m.shown) } }
     assert hits == "[\\]_`"
@@ -42,7 +50,7 @@ test "the byte table marks what tidy stops at" {
 
 test "the figures arrive filled in" {
     provide { artery.Testing, site.App.Live } {
-        let body: str = get("/tidy/optimizations").text_body()
+        let body: str = get("/bmd/optimizations").text_body()
         // the chart, the sum for ` (60 in hex), and its column in the SIMD code
         assert body.contains("<a href=\"#span\" class=\"now\"><span>コードスパンの確定など</span><i class=\"num\" style=\"width:calc(100% * 114 / 219)\">114</i></a>")
         assert body.contains("<div class=\"work\" data-i=\"10\"><div class=\"\"><span>「`」の文字コードは16進数で 60。上の桁 6 の表</span>")

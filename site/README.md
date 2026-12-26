@@ -14,7 +14,7 @@ This is checked with Blood 0.0.23, Clang 18 with `wasm-ld`, and Node 24. Artery 
 | ------------------------- | ------------------------------------------------------------------- |
 | `app/site.blood`          | The layout every page goes through, the routes, and the 404 page    |
 | `app/home.blood`          | The list of pages, from the data in `site.projects`                 |
-| `app/optimizations.blood` | The text of `/tidy/optimizations`                                   |
+| `app/optimizations.blood` | The text of `/bmd/optimizations`                                    |
 | `app/figures.blood`       | What its figures show, computed with the same tables as the program |
 | `public/`                 | Styles and scripts, served as they are                              |
 

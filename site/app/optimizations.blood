@@ -1,13 +1,13 @@
-/// How Blood's tidy was made faster, in figures: the page at /tidy/optimizations. A template per
+/// How bmd was made faster, in figures: the page at /bmd/optimizations. A template per
 /// band of the page holds its text; figures.blood works out what the figures show.
 namespace site
 
 pub fn site.optimizations_page() -> artery.Response {
     site.page(
         200,
-        "Blood版tidyの最適化",
-        "Markdownを整形するプログラムtidyをBloodに移植し、速くするためにした最適化を、最初の移植版から順に図で説明します。",
-        "/tidy/optimizations.css",
+        "bmdの最適化",
+        "Bloodで書いたMarkdown整形プログラムbmdを速くするためにした最適化を、最初の移植版から順に図で説明します。",
+        "/bmd/optimizations.css",
         artery.render(site.Optimizations {
             intro: site.Intro { first: site.first_day(), later: site.later_day() },
             stages: site.Stages { stages: site.stages() },
@@ -52,7 +52,7 @@ priv const NONE_CHOSEN: u64 = 1000
     {nodes}
     {parser}
     {end}
-    <script src="/tidy/optimizations.js" defer></script>
+    <script src="/bmd/optimizations.js" defer></script>
     """)
 pub struct site.Optimizations {
     intro: site.Intro
@@ -69,7 +69,8 @@ pub struct site.Optimizations {
 @artery.html("""
     <header><div class="band">
     <p style="margin:0 0 14px"><a href="/">blood-playground</a></p>
-    <h1>Blood版tidyの最適化</h1>
+    <h1>bmdの最適化</h1>
+    <p>bmdは、Rustで書かれた<a href="https://github.com/lukeed/tidy">tidy</a>のMarkdown整形をBloodに移植して始まったプログラムです。</p>
     <p>12.2MBのMarkdownを整形する時間は、最初の移植版の219msから、ほぼ半分になりました。効いたのは、データを小さくすること、まとめて調べること、いらない仕事を省くことの3つです。</p>
     <div class="bars">{#each first as b}{b}{/each}<div class="gap">ここから下は別の日の測定です。マシンの調子が違うので、上とは直接比べられません</div>{#each later as b}{b}{/each}</div>
     <p class="note">起動と読み書きを含む整形全体の時間。40回測った中央値で、単位はms。Rust版は速くする調整をしていません。同じ工夫の多くはRustでもできるので、言語の優劣を示すものではありません。</p>
@@ -269,7 +270,7 @@ pub struct site.Parser {
     <li><b>多くのファイルを並行して整形する。</b>処理どうしで共有するものがないので、できるはずです。</li>
     <li><b>wasmのサイズ。</b>ほとんど空だった文字の表を詰めるなどして、259KBから253KBになりました。Bloodを0.0.23に上げると、コードはそのままで218KBまで縮みました。</li>
     </ul></div>
-    <p class="foot">結果は、実ファイル272個と多数の無作為な入力でRust版と比べ、Rust版が落ちる入力を除いて同じでした。測定は2コアのIntel Xeon 2.1GHzの共有マシンで、Bloodは0.0.22です。0.0.23でも速さは変わりませんでした（同じ日に測って105msと103ms）。いまはBlood {blood}で動作を確かめています。詳しい記録（英語）は<a href="https://github.com/tkoyasak/blood-playground/blob/main/pkg/tidy/PERFORMANCE.md">PERFORMANCE.md</a>にあります。</p>
+    <p class="foot">結果は、実ファイル272個と多数の無作為な入力でRust版と比べ、Rust版が落ちる入力を除いて同じでした。測定は2コアのIntel Xeon 2.1GHzの共有マシンで、Bloodは0.0.22です。0.0.23でも速さは変わりませんでした（同じ日に測って105msと103ms）。いまはBlood {blood}で動作を確かめています。詳しい記録（英語）は<a href="https://github.com/tkoyasak/blood-playground/blob/main/pkg/bmd/PERFORMANCE.md">PERFORMANCE.md</a>にあります。</p>
     </div></section>
     """)
 pub struct site.End {

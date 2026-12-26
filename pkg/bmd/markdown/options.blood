@@ -1,0 +1,79 @@
+/// Markdown, formatted in Prettier's style by default, or keeping its markers with the Preserve preset.
+///
+/// This began as a port of tidy's Markdown formatter (MIT, Luke Edwards). It formats in one pass over the parser's
+/// events. It normalizes how blocks are laid out and copies inline content as written, so escapes,
+/// entities, links and HTML stay exactly as they were.
+namespace bmd.markdown
+
+/// How paragraphs break into lines, Prettier's `proseWrap`.
+@derive(Copy, Eq, Show) pub enum Wrap { Preserve, Always, Never }
+/// The marker of bullet lists. Adjacent sibling lists alternate with another marker.
+@derive(Copy, Eq, Show) pub enum Bullet { Keep, Dash, Asterisk, Plus }
+/// The delimiter of emphasis. `_` falls back to `*` where it can't work.
+@derive(Copy, Eq, Show) pub enum Emphasis { Keep, Underscore, Asterisk }
+/// The delimiter of strong emphasis. `__` falls back to `**` inside a word.
+@derive(Copy, Eq, Show) pub enum Strong { Keep, Asterisk, Underscore }
+/// The numbers of ordered lists. `Auto` counts up, unless the second item repeats the first number.
+@derive(Copy, Eq, Show) pub enum Numbering { Keep, Auto }
+/// Thematic breaks. `Dash` is `***` inside a list whose marker could be mistaken for it.
+@derive(Copy, Eq, Show) pub enum Rule { Keep, Dash, Asterisk, Underscore }
+/// Fences of code blocks, always longer than any run of the same character inside.
+@derive(Copy, Eq, Show) pub enum Fence { Keep, Backtick, Tilde }
+/// The style of headings. `Atx` turns underlined headings into `#` ones.
+@derive(Copy, Eq, Show) pub enum Heading { Keep, Atx }
+
+pub struct Options {
+    /// The width that `Wrap.Always` fills to.
+    width: u64 = 80,
+    wrap: Wrap = .Preserve,
+    bullet: Bullet = .Dash,
+    emphasis: Emphasis = .Underscore,
+    strong: Strong = .Asterisk,
+    numbering: Numbering = .Auto,
+    rule: Rule = .Dash,
+    fence: Fence = .Backtick,
+    heading: Heading = .Keep,
+    /// The name of the ignore directive, as in `<!-- prettier-ignore -->`.
+    ignore: str = "prettier-ignore",
+}
+
+/// The choices Prettier makes.
+pub fn Options.prettier() -> Options { Options {} }
+
+/// Keep every marker as written and only normalize the layout of blocks.
+pub fn Options.preserve() -> Options {
+    Options {
+        bullet: .Keep, emphasis: .Keep, strong: .Keep, numbering: .Keep, rule: .Keep, fence: .Keep, ignore: "tidy-ignore",
+    }
+}
+
+/// An option name or value that isn't known.
+@derive(Show) pub struct BadOption { name: str, value: str }
+
+/// Set one option from its name and value, as the command line takes them.
+/// The TypeScript types in apps/bmd-wasm/bmd.d.mts list the same names and values.
+pub fn Options.set(mut o: Options, name: str, value: str) -> () fails { BadOption } {
+    let ok = true
+    if name == "width" { o.width = try { std.num.parse_u64(value)? } catch { _ => fail BadOption { name: name.clone(), value: value.clone() } } }
+    else if name == "ignore" { o.ignore = value.clone() }
+    else if name == "preset" {
+        if value == "prettier" { o = Options.prettier() } else if value == "preserve" { o = Options.preserve() } else { ok = false }
+    } else if name == "wrap" {
+        if value == "preserve" { o.wrap = .Preserve } else if value == "always" { o.wrap = .Always } else if value == "never" { o.wrap = .Never } else { ok = false }
+    } else if name == "bullet" {
+        if value == "keep" { o.bullet = .Keep } else if value == "dash" { o.bullet = .Dash } else if value == "asterisk" { o.bullet = .Asterisk } else if value == "plus" { o.bullet = .Plus } else { ok = false }
+    } else if name == "emphasis" {
+        if value == "keep" { o.emphasis = .Keep } else if value == "underscore" { o.emphasis = .Underscore } else if value == "asterisk" { o.emphasis = .Asterisk } else { ok = false }
+    } else if name == "strong" {
+        if value == "keep" { o.strong = .Keep } else if value == "asterisk" { o.strong = .Asterisk } else if value == "underscore" { o.strong = .Underscore } else { ok = false }
+    } else if name == "numbering" {
+        if value == "keep" { o.numbering = .Keep } else if value == "auto" { o.numbering = .Auto } else { ok = false }
+    } else if name == "rule" {
+        if value == "keep" { o.rule = .Keep } else if value == "dash" { o.rule = .Dash } else if value == "asterisk" { o.rule = .Asterisk } else if value == "underscore" { o.rule = .Underscore } else { ok = false }
+    } else if name == "fence" {
+        if value == "keep" { o.fence = .Keep } else if value == "backtick" { o.fence = .Backtick } else if value == "tilde" { o.fence = .Tilde } else { ok = false }
+    } else if name == "heading" {
+        if value == "keep" { o.heading = .Keep } else if value == "atx" { o.heading = .Atx } else { ok = false }
+    } else { ok = false }
+    if !ok { fail BadOption { name: name.clone(), value: value.clone() } }
+}

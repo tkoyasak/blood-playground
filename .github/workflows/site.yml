@@ -5,7 +5,7 @@ name: Site
 
 on:
   push:
-    # Branches only: a tag releases tidy-wasm
+    # Branches only: a tag releases bmd-wasm
     branches: ["**"]
     paths: ["site/**", ".github/workflows/site.yml"]
   workflow_dispatch:

@@ -1,0 +1,39 @@
+{
+	"name": "bmd-wasm",
+	"version": "0.0.0",
+	"private": true,
+	"description": "A fast Markdown formatter in Prettier's style, written in Blood and compiled to WebAssembly",
+	"keywords": ["markdown", "formatter", "prettier", "wasm", "webassembly", "blood"],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/tkoyasak/blood-playground.git",
+		"directory": "apps/bmd-wasm"
+	},
+	"homepage": "https://github.com/tkoyasak/blood-playground/tree/main/apps/bmd-wasm#readme",
+	"bugs": "https://github.com/tkoyasak/blood-playground/issues",
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./bmd.d.mts",
+			"default": "./bmd.mjs"
+		},
+		"./bmd.wasm": "./bmd.wasm",
+		"./package.json": "./package.json"
+	},
+	"files": ["bmd.mjs", "bmd.d.mts", "bmd.wasm"],
+	"sideEffects": false,
+	"engines": {
+		"node": ">=22.3"
+	},
+	"scripts": {
+		"build": "node build.mjs",
+		"test": "node --test test/*.test.mjs && tsc -p test && tsc -p test --lib es2022,dom",
+		"prepack": "node build.mjs"
+	},
+	"devDependencies": {
+		"@types/node": "^24.0.0",
+		"binaryen": "^134.0.0",
+		"typescript": "^7.1.2"
+	}
+}

@@ -17,7 +17,7 @@ The site is <https://blood.tkoyasak.workers.dev/>, an Artery app (a Cloudflare W
 ## Add an illustrated page
 
 1. **Collect the facts.** Take numbers and mechanisms from `PERFORMANCE.md`, the code, or a real measurement, never from memory. Measure what is missing.
-2. **Read the model.** `site/app/optimizations.blood` (text), `site/app/figures.blood` (figures), and `site/public/tidy/` (style and script) set the look and the structure. Shared rules are in `site/public/site.css`. Add only the CSS that new figures need.
+2. **Read the model.** `site/app/optimizations.blood` (text), `site/app/figures.blood` (figures), and `site/public/bmd/` (style and script) set the look and the structure. Shared rules are in `site/public/site.css`. Add only the CSS that new figures need.
 3. **Write the page.** Its text goes in templates in `site/app/<page>.blood`, one per band of the page. Its style and script go in `site/public/<project>/<page>.css` and `.js`. Name it in lowercase English words, joined by underscores in the `.blood` file and by hyphens in the address.
 4. **Fill figures in on the server.** Compute their values in Blood, and render every state a reader can pick. The script only changes which one shows. Templates refuse a value in `style`, so use `site.strip` or a function like it.
 5. **Link it.** Give it a route at `/<project>/<page>` in `site/app/site.blood`, add it to `site.projects` in `site/app/home.blood`, and put a link back to `/` at its top. A test checks this. Link it from the package's README too, in English, saying that the page is in Japanese.
@@ -57,7 +57,7 @@ The site is <https://blood.tkoyasak.workers.dev/>, an Artery app (a Cloudflare W
 
 ## Markdown
 
-- Format with `bin/tidy up <file>` and check with `bin/tidy check <file>`. `bin/` is not in the repository. Build it from the root with `blood build tidy_cli.main --release --lto full -o bin/tidy`.
+- Format with `bin/bmd up <file>` and check with `bin/bmd check <file>`. `bin/` is not in the repository. Build it from the root with `blood build bmd_cli.main --release --lto full -o bin/bmd`.
 - Record every optimization in the package's `PERFORMANCE.md`: what was done, why, the measurements, and what didn't help.
 - When code or ideas come from another project, credit it in the README and add its notice to the package's `LICENSE`. Say whether code or only ideas were taken.
 - If Blood code changed as well, run `blood check` and `blood test`.
@@ -65,9 +65,9 @@ The site is <https://blood.tkoyasak.workers.dev/>, an Artery app (a Cloudflare W
 ## After moving to a new version of Blood
 
 1. Read `share/migrations/UPGRADE.md` in the new toolchain. Run `blood check`, `blood test`, and `blood lint` at the root, and `npx artery test` and `npx artery build` in `site/`.
-2. Check that the output of `tidy` hasn't changed. Measure its speed with both versions in one session, and the size of the WebAssembly module (`npm run build` in `apps/tidy-wasm`). Run `npm test` there too.
-3. Change the version everywhere it is written: the root `README.md`, `site.BLOOD` in `site/app/site.blood` (the pages show it), `BLOOD_VERSION` in `.github/workflows/site.yml` and `.github/workflows/tidy-wasm.yml`, and `site/README.md`.
-4. Where the new version changed a result, update the size in `apps/tidy-wasm/README.md`, and add the result to `pkg/tidy/PERFORMANCE.md` and the page about it. Keep the old numbers, with the version they were measured with.
+2. Check that the output of `bmd` hasn't changed. Measure its speed with both versions in one session, and the size of the WebAssembly module (`npm run build` in `apps/bmd-wasm`). Run `npm test` there too.
+3. Change the version everywhere it is written: the root `README.md`, `site.BLOOD` in `site/app/site.blood` (the pages show it), `BLOOD_VERSION` in `.github/workflows/site.yml` and `.github/workflows/bmd-wasm.yml`, and `site/README.md`.
+4. Where the new version changed a result, update the size in `apps/bmd-wasm/README.md`, and add the result to `pkg/bmd/PERFORMANCE.md` and the page about it. Keep the old numbers, with the version they were measured with.
 
 ## Publish
 

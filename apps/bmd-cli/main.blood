@@ -1,0 +1,69 @@
+/// The command line: format Markdown from standard input, or check or rewrite files.
+namespace bmd_cli
+
+priv const HELP: str = "Format Markdown in Prettier's style.
+
+  bmd [OPTION=VALUE]... < in.md > out.md    format standard input
+  bmd up [OPTION=VALUE]... FILE...          rewrite files in place
+  bmd check [OPTION=VALUE]... FILE...       list files that aren't formatted
+
+Options (the default first, then what preset=preserve picks):
+  preset=prettier|preserve      width=80                     wrap=preserve|always|never
+  bullet=dash|keep|asterisk|plus                             emphasis=underscore|keep|asterisk
+  strong=asterisk|keep|underscore                            numbering=auto|keep
+  rule=dash|keep|asterisk|underscore                         fence=backtick|keep|tilde
+  heading=keep|atx                                           ignore=prettier-ignore
+"
+
+fn known(name: str) -> bool {
+    match name {
+        "preset" | "width" | "wrap" | "bullet" | "emphasis" | "strong" | "numbering" | "rule" | "fence" | "heading" | "ignore" => true,
+        _ => false,
+    }
+}
+
+/// Run the command, and return its exit status: 0, or 1 when `check` finds a file to format.
+fn run(args: Vec<str>) -> u8
+    needs { std.sys.Host }
+    fails { std.sys.IoError, std.Malformed, bmd.markdown.BadOption }
+{
+    let options = bmd.markdown.Options.prettier()
+    let files: Vec<str> = []
+    let up = args.len() > 0 && args[0] == "up"
+    let check = args.len() > 0 && args[0] == "check"
+    let i: u64 = 0
+    for arg in args {
+        i += 1
+        if i == 1 && (up || check) { continue }
+        if arg == "-h" || arg == "--help" {
+            std.sys.Stdio.write_out(HELP)?
+            return 0
+        }
+        let pair = arg.split("=")
+        if pair.len() == 2 && known(pair[0]) { options.set(pair[0], pair[1])? } else { files.push(arg.clone()) }
+    }
+    if !up && !check {
+        if files.len() > 0 { fail bmd.markdown.BadOption { name: files[0].clone(), value: "" } }
+        let source = std.bytes.Bytes.new()
+        while std.sys.Stdio.read_in(mut source)? > 0 {}
+        std.sys.Stdio.write_out(bmd.markdown.format(source.into_str()?, options))?
+        return 0
+    }
+    let status: u8 = 0
+    for file in files {
+        let source = std.sys.Fs.read_text(file)?
+        let out = bmd.markdown.format(source, options)
+        if out == source { continue }
+        std.sys.Stdio.write_out("${file}\n")?
+        if up { std.sys.write_text(file, out)? } else { status = 1 }
+    }
+    status
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    try { run(std.os.args())? } catch {
+        std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("bmd: $path: $kind"); 2 }
+        std.Malformed { .. } => { std.sys.Stdio.eprintln("bmd: the text is not UTF-8"); 2 }
+        bmd.markdown.BadOption { name, value } => { std.sys.Stdio.eprintln("bmd: unknown option: $name=$value (see --help)"); 2 }
+    }
+}

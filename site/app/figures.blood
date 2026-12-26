@@ -1,4 +1,4 @@
-/// What the figures on /tidy/optimizations show, worked out here so that the page is complete as it
+/// What the figures on /bmd/optimizations show, worked out here so that the page is complete as it
 /// arrives. The script in public/ only changes which part is picked.
 namespace site
 
@@ -72,7 +72,7 @@ pub fn site.stages() -> Vec<site.Stage> {
 
 // --- Finding the bytes that mean something ----------------------------------------------
 
-/// The tables tidy uses (`INLINE_LOW` and `INLINE_HIGH` in pkg/tidy/cmark/block.blood): a byte
+/// The tables bmd uses (`INLINE_LOW` and `INLINE_HIGH` in pkg/bmd/cmark/block.blood): a byte
 /// means something when the entries for its low and high 4 bits share a bit.
 priv const LOW: [u8; 16] = [16, 2, 0, 0, 0, 0, 2, 0, 0, 0, 3, 8, 44, 9, 32, 8]
 priv const HIGH: [u8; 16] = [1, 0, 2, 4, 0, 8, 16, 32, 0, 0, 0, 0, 0, 0, 0, 0]

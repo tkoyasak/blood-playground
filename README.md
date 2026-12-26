@@ -2,11 +2,11 @@
 
 Things written in [Blood](https://github.com/anomalyco/blood), checked with Blood 0.0.23.
 
-| Path                               | What it is                                                                                             |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| [`pkg/tidy`](pkg/tidy)             | A Markdown formatter that began as an unofficial port of [lukeed/tidy](https://github.com/lukeed/tidy) |
-| [`apps/tidy-cli`](apps/tidy-cli)   | Its command line                                                                                       |
-| [`apps/tidy-wasm`](apps/tidy-wasm) | Its WebAssembly build, an npm package with types                                                       |
+| Path                             | What it is                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| [`pkg/bmd`](pkg/bmd)             | A Markdown formatter that began as an unofficial port of [lukeed/tidy](https://github.com/lukeed/tidy) |
+| [`apps/bmd-cli`](apps/bmd-cli)   | Its command line                                                                                       |
+| [`apps/bmd-wasm`](apps/bmd-wasm) | Its WebAssembly build, an npm package with types                                                       |
 
 Pages that explain them with figures, in Japanese, are at <https://blood.tkoyasak.workers.dev/>. The site is written in Blood too: see [`site`](site).
 

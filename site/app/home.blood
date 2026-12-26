@@ -21,13 +21,13 @@ pub struct site.Project {
 pub fn site.projects() -> Vec<site.Project> {
     [
         site.Project {
-            name: "tidy",
+            name: "bmd",
             blurb: "MarkdownをPrettierの書き方に整えるプログラム。",
-            code: "https://github.com/tkoyasak/blood-playground/tree/main/pkg/tidy",
+            code: "https://github.com/tkoyasak/blood-playground/tree/main/pkg/bmd",
             pages: [
                 site.PageLink {
                     slug: "optimizations",
-                    title: "Blood版tidyの最適化",
+                    title: "bmdの最適化",
                     blurb: "速くするためにやったことを、最初の移植版から順に図で説明します。文字を押すと、SIMDの計算を1行ずつたどれます。",
                     bars: [site.strip(100, 100), site.strip(90, 100), site.strip(72, 100), site.strip(58, 100), site.strip(52, 100)],
                 },

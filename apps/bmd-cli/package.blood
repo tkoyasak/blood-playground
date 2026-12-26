@@ -1,0 +1,8 @@
+/// `bmd-cli`: format Markdown from standard input, or check or rewrite files.
+Package {
+    name: "bmd-cli"
+    version: "0.1.0"
+    src: "."
+    entry: "bmd_cli.main"
+    deps: [Dep { name: "bmd", caps: [] }]
+}

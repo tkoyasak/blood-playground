@@ -1,0 +1,207 @@
+/// Lines, prefixes and the gaps between blocks, with the reference definitions that sit in them.
+namespace bmd.markdown
+
+/// Start a block: write the reference definitions before it, then separate it.
+fn Writer.block(mut w: Writer, d: bmd.cmark.Doc, s: [u8], at: u64) {
+    w.finish()
+    let n = w.containers.len()
+    if n > 0 && w.containers[n - 1].holds == .Item { w.containers[n - 1].hang = false }
+    w.flush(d, s, at)
+    if w.adjacent.depth == n { w.adjacent.depth = NONE }
+    w.settle(s, at, n > 0 && w.containers[n - 1].loose)
+    let liquid = w.liquid == n || w.stray
+    w.stray = false
+    w.liquid = NONE
+    if liquid && w.gap == .Blank && !blank(s, std.num.min(w.last, at), at) { w.gap = .Line }
+    w.lazy = false
+    w.separate()
+}
+
+/// Settle the gap before a block in a list item: a blank line if the item is loose, or if the source
+/// has one.
+fn Writer.settle(mut w: Writer, s: [u8], at: u64, loose: bool) {
+    if w.gap != .Source { return }
+    let empty = loose || blank(s, std.num.min(w.last, at), at)
+    w.gap = if empty { .Blank } else { .Line }
+    let n = w.lists.len()
+    if empty && n > 0 { w.lists[n - 1].spread = true }
+}
+
+fn Writer.separate(mut w: Writer) {
+    if !w.start { w.newline() }
+    if w.gap == .Blank { w.empty() }
+    w.gap = .None
+}
+
+/// A block ended: the next one needs a blank line, except inside a list item.
+fn Writer.end(mut w: Writer) {
+    let n = w.containers.len()
+    w.gap = if n > 0 && w.containers[n - 1].holds == .Item { .Source } else { .Blank }
+}
+
+/// Write out a collected paragraph, and end the line.
+fn Writer.finish(mut w: Writer) {
+    if w.filling {
+        w.filling = false
+        let max = if w.options.wrap == .Always { less(w.options.width, w.indent()) } else { NONE }
+        let paragraph = std.mem.replace(mut w.paragraph, Paragraph.new())
+        for line in paragraph.fill(max) {
+            w.write(line)
+            w.newline()
+        }
+    }
+    if !w.start { w.newline() }
+}
+
+/// Write `text` on the current line, behind the container prefix at its start.
+fn Writer.write(mut w: Writer, text: [u8]) {
+    if w.start { w.prefix() }
+    w.out.push_bytes(text)
+}
+
+fn Writer.prefix(mut w: Writer) {
+    w.start = false
+    if w.bare {
+        w.bare = false
+        return
+    }
+    for c in mut w.containers {
+        if c.marked {
+            w.out.push_bytes(c.marker)
+            c.marked = false
+            continue
+        }
+        let n: u64 = match c.holds {
+            .Quote => { w.out.push_str("> "); 0 }
+            .Code => 4,
+            .Item => if c.hang { c.width + BOX } else { c.width },
+            .Footnote => if c.flush { 0 } else { 4 },
+        }
+        for _ in 0..n { w.out.push(' ') }
+    }
+}
+
+/// The width of the container prefix.
+fn Writer.indent(w: Writer) -> u64 {
+    let n: u64 = 0
+    for c in w.containers {
+        n = n + match c.holds {
+            .Quote => 2,
+            .Item => if c.hang { c.width + BOX } else { c.width },
+            .Footnote => if c.flush { 0 } else { 4 },
+            .Code => 4,
+        }
+    }
+    n
+}
+
+fn Writer.newline(mut w: Writer) {
+    let n = w.out.len()
+    let end = n
+    while end > 0 && blankish(w.out[end - 1]) { end -= 1 }
+    let hard = n - end == 2 && w.out[n - 1] == ' ' && w.out[n - 2] == ' '
+    if !hard { w.out.truncate(end) }
+    w.out.push('\n')
+    w.start = true
+}
+
+/// A blank line, behind the container prefix.
+fn Writer.empty(mut w: Writer) {
+    let mark = w.out.len()
+    w.prefix()
+    let keep = trim_end(w.out[mark..w.out.len()]).len
+    w.out.truncate(mark + keep)
+    w.out.push('\n')
+    w.start = true
+}
+
+/// Lines of code or HTML as written, each behind the container prefix.
+fn Writer.lines(mut w: Writer, text: [u8], trims: bool) {
+    let i: u64 = 0
+    while i < text.len {
+        let next = bmd.cmark.next_line(text, i)
+        let end = next
+        while end > i && (text[end - 1] == '\n' || text[end - 1] == '\r') { end -= 1 }
+        let stop = end
+        if trims { while stop > i && blankish(text[stop - 1]) { stop -= 1 } }
+        if stop == i && end < next { w.empty() } else {
+            if w.start { w.prefix() }
+            w.out.push_bytes(text[i..stop])
+            w.out.push_bytes(text[end..next])
+            w.start = end < next
+        }
+        i = next
+    }
+}
+
+/// Write the definitions that come before `at`. The parser reports each label once, so the gap since
+/// the last sibling block is searched for the definitions it left out.
+fn Writer.flush(mut w: Writer, d: bmd.cmark.Doc, s: [u8], at: u64) {
+    while w.next < d.defs.len() && d.defs[w.next].start < at {
+        let def = d.defs[w.next]
+        w.next += 1
+        w.leftovers(s, def.start)
+        w.define(s, def.start, def.end, def.url, def.title)
+        w.cursor = def.end
+    }
+    w.leftovers(s, at)
+}
+
+fn Writer.leftovers(mut w: Writer, s: [u8], to: u64) {
+    if w.cursor == NONE || w.cursor >= to { return }
+    let from = w.cursor
+    while from < to && bmd.cmark.seek(s[0..to], from, '[') < to {
+        let base = from
+        let defs = bmd.cmark.definitions(s[base..to])
+        let free = true
+        for def in defs {
+            // Each is found by reading on from the end of the one before. That gives the same as one
+            // reading of them all, except inside a list, where the indent counts.
+            if from > base && !(free && def.free) { break }
+            free = def.free
+            w.define(s, base + def.start, base + def.end, def.url, def.title)
+            from = base + def.end
+        }
+        if from == base { break }
+    }
+    w.cursor = to
+}
+
+/// Write one definition, beside the one before it. When wrapping, one too wide for its line puts its
+/// destination and title on lines of their own.
+fn Writer.define(mut w: Writer, s: [u8], start: u64, end: u64, url: [u8], title: [u8]) {
+    if start >= w.ignored.start && start < w.ignored.end { return }
+    w.adjacent.depth = NONE
+    w.joins = NONE
+    if w.gap == .Source { w.gap = .Blank }
+    if w.defined.start == w.out.len() && w.defined.end == w.containers.len() { w.gap = .Line }
+    w.separate()
+    if definition(s[start..end], url, title) is .Some(parts) {
+        let line = parts[0].clone()
+        for part in parts[1..parts.len()] {
+            line.push(' ')
+            line.push_bytes(part)
+        }
+        if w.options.wrap == .Always && width(line) > less(w.options.width, w.indent()) {
+            w.write(parts[0])
+            for part in parts[1..parts.len()] {
+                w.newline()
+                w.write("  ")
+                w.write(part)
+            }
+        } else { w.write(line) }
+    } else {
+        let raw = trim_end(s[start..end])
+        let i: u64 = 0
+        while i < raw.len {
+            let stop = line_end(raw, i)
+            let cut = if stop > i && stop < raw.len && raw[stop - 1] == '\r' { stop - 1 } else { stop }
+            if i > 0 { w.newline() }
+            w.write(unquote(raw[i..cut]))
+            i = stop + 1
+        }
+    }
+    w.newline()
+    w.gap = .Blank
+    w.defined = Range { start: w.out.len(), end: w.containers.len() }
+}

@@ -1,0 +1,212 @@
+/// Lines that would open a block, ignore directives, and front matter.
+namespace bmd.markdown
+
+/// What a paragraph's continuation line needs once its indent is gone, so it doesn't start a block
+/// that the source didn't have.
+@derive(Copy, Eq, Show)
+pub enum Fix {
+    /// Nothing: it stays text.
+    Fine,
+    /// Join it to the line before with a space, as Prettier does.
+    Join,
+    /// Escape a line of `=` or `-`, which would underline a heading.
+    Escape,
+    /// Keep the line break and the line's indent, which keeps it text.
+    Keep,
+}
+
+/// The fix for a continuation line that starts with `text`.
+pub fn interrupts(text: [u8]) -> Fix {
+    let t = trim_end(text)
+    if t.len == 0 { return .Fine }
+    let c = t[0]
+    let n = bmd.cmark.run(t, 0, c)
+    let spaced = n >= t.len || blankish(t[n])
+    if (c == '=' || c == '-') && n == t.len { return .Escape }
+    if c == '>' { return .Join }
+    if c == '#' { return if n <= 6 && spaced { .Join } else { .Fine } }
+    if (c == '-' || c == '+' || c == '*') && n == 1 && spaced { return .Join }
+    if c == '-' || c == '*' || c == '_' {
+        let (rule, _) = bmd.cmark.hrule(t, 0)
+        return if rule { .Keep } else { .Fine }
+    }
+    if c == '`' || c == '~' { return if n >= 3 { .Keep } else { .Fine } }
+    if c == '<' { return if html(t) { .Keep } else { .Fine } }
+    if bmd.cmark.digit(c) {
+        let d: u64 = 0
+        while d < t.len && bmd.cmark.digit(t[d]) { d += 1 }
+        let mark = (bmd.cmark.is(t, d, '.') || bmd.cmark.is(t, d, ')')) && (d + 1 >= t.len || blankish(t[d + 1]))
+        return if mark { .Join } else { .Fine }
+    }
+    .Fine
+}
+
+/// Whether `t`, which starts with `<`, starts an HTML block that can interrupt a paragraph.
+fn html(t: [u8]) -> bool {
+    if bmd.cmark.has(t, 1, "!--") || bmd.cmark.is(t, 1, '?') || bmd.cmark.has(t, 1, "![CDATA[") { return true }
+    if bmd.cmark.is(t, 1, '!') { return t.len > 2 && bmd.cmark.alpha(t[2]) }
+    let shut = bmd.cmark.is(t, 1, '/')
+    let from: u64 = if shut { 2 } else { 1 }
+    let i = from
+    while i < t.len && bmd.cmark.alnum(t[i]) { i += 1 }
+    if i < t.len && !blankish(t[i]) && t[i] != '>' && !bmd.cmark.has(t, i, "/>") { return false }
+    if bmd.cmark.block_tag(t[from..i]) { return true }
+    if shut { return false }
+    let tag: Vec<u8> = []
+    for c in t[from..i] { tag.push(std.text.ascii_lower(c)) }
+    same(tag, "pre") || same(tag, "script") || same(tag, "style") || same(tag, "textarea")
+}
+
+/// Whether `text` holds nothing but a Liquid or Hugo tag, `{{ … }}` or `{% … %}`.
+pub fn liquid(text: [u8]) -> bool {
+    let t = trim(text)
+    let shut = if bmd.cmark.has(t, 0, "{{") { "}}" } else if bmd.cmark.has(t, 0, "{%") { "%}" } else { return false }
+    let at = seek(t, 2, shut)
+    at != NONE && at + 2 == t.len
+}
+
+/// Whether `text` starts an HTML block where nothing needs interrupting.
+pub fn starts_html(text: [u8]) -> bool {
+    let t = trim_start(text)
+    bmd.cmark.is(t, 0, '<') && (html(t) || complete(t))
+}
+
+/// Whether `t` is a complete open or closing tag alone.
+fn complete(t: [u8]) -> bool {
+    let from: u64 = if bmd.cmark.is(t, 1, '/') { 2 } else { 1 }
+    if from >= t.len || !bmd.cmark.alpha(t[from]) { return false }
+    let quote: u8 = 0
+    let i: u64 = 0
+    while i < t.len {
+        let c = t[i]
+        if quote != 0 { if c == quote { quote = 0 } }
+        else if c == '"' || c == '\'' { quote = c }
+        else if c == '>' { return trim(t[i + 1..t.len]).len == 0 }
+        i += 1
+    }
+    false
+}
+
+/// What an ignore directive asks for.
+@derive(Copy, Eq, Show)
+pub enum Directive { Nothing, Next, Start, End, File }
+
+/// Read `<!-- name -->`, with `-start`, `-end` or `-file` after the name. It can also name the tools
+/// it applies to, one of which must be `format`.
+pub fn directive(comment: [u8], name: [u8]) -> Directive {
+    let t = trim(comment)
+    if !bmd.cmark.has(t, 0, "<!--") || t.len < 7 || !bmd.cmark.has(t, t.len - 3, "-->") { return .Nothing }
+    let body = trim(t[4..t.len - 3])
+    if !bmd.cmark.has(body, 0, name) { return .Nothing }
+    let rest = body[name.len..body.len]
+    let n: u64 = 0
+    while n < rest.len && !(bmd.cmark.white(rest[n]) && rest[n] != 11) { n += 1 }
+    if n + 1 < rest.len && !formatting(rest[n + 1..rest.len]) { return .Nothing }
+    let kind = rest[0..n]
+    if kind.len == 0 { .Next } else if same(kind, "-start") { .Start } else if same(kind, "-end") { .End }
+    else if same(kind, "-file") { .File } else { .Nothing }
+}
+
+fn formatting(tools: [u8]) -> bool {
+    let from: u64 = 0
+    let i: u64 = 0
+    while i <= tools.len {
+        if i == tools.len || tools[i] == ',' || (bmd.cmark.white(tools[i]) && tools[i] != 11) {
+            if same(tools[from..i], "format") { return true }
+            from = i + 1
+        }
+        i += 1
+    }
+    false
+}
+
+/// Where the `<!-- name-end -->` after `from` starts, or `NONE`. The comments before it go in `read`.
+pub fn directive_end(s: [u8], from: u64, name: [u8], mut read: Vec<Range>) -> u64 {
+    let at = from
+    while true {
+        let start = seek(s, at, "<!--")
+        if start == NONE { return NONE }
+        let shut = seek(s, start, "-->")
+        if shut == NONE { return NONE }
+        if directive(s[start..shut + 3], name) == .End { return start }
+        at = shut + 3
+        read.push(Range { start, end: at })
+    }
+    NONE
+}
+
+/// Where the ignored range that opens before `from` ends, or `NONE`. Once a search has found no end, a
+/// later one finds none either, unless it starts inside a comment that the first one read whole.
+fn Writer.ignore_end(mut w: Writer, s: [u8], from: u64) -> u64 {
+    if w.endless != NONE && from >= w.endless {
+        while w.comments_at < w.comments.len() && w.comments[w.comments_at].end <= from { w.comments_at += 1 }
+        if w.comments_at == w.comments.len() || w.comments[w.comments_at].start >= from { return NONE }
+    }
+    let read: Vec<Range> = []
+    let end = directive_end(s, from, w.options.ignore, mut read)
+    if end == NONE {
+        w.endless = from
+        w.comments = move read
+        w.comments_at = 0
+    }
+    end
+}
+
+/// Whether the file opens with `<!-- name-file -->`, after any front matter.
+pub fn skips_file(s: [u8], name: [u8]) -> bool {
+    let t = trim_start(s)
+    if bmd.cmark.has(t, 0, "---") || bmd.cmark.has(t, 0, "+++") {
+        if t.len > 3 && (t[3] == '\n' || t[3] == '\r') {
+            let shut = seek(t, 3, if t[0] == '-' { "\n---" } else { "\n+++" })
+            if shut != NONE { t = trim_start(t[shut + 4..t.len]) }
+        }
+    }
+    let shut = seek(t, 0, "-->")
+    shut != NONE && directive(t[0..shut + 3], name) == .File
+}
+
+/// Front matter at the very start of a document, as offsets: the opening line, the text, and the end.
+@derive(Copy)
+pub struct Front { open: u64, lang: u64, lang_end: u64, text: u64, text_end: u64, end: u64 }
+
+pub fn front(s: [u8]) -> Option<Front> {
+    if !bmd.cmark.has(s, 0, "---") && !bmd.cmark.has(s, 0, "+++") { return .None }
+    let line = line_end(s, 0)
+    if line >= s.len { return .None }
+    let named = trim(s[3..line])
+    let from = 3 + (line - 3 - trim_start(s[3..line]).len)
+    let at = seek(s, line, if s[0] == '-' { "\n---" } else { "\n+++" })
+    if at == NONE && s[0] == '-' && (named.len == 0 || same(named, "yaml")) { at = seek(s, line, "\n...") }
+    if at == NONE { return .None }
+    .Some(Front { open: trim_end(s[0..line]).len, lang: from, lang_end: from + named.len, text: line + 1, text_end: std.num.max(at + 1, line + 1), end: at + 4 })
+}
+
+/// Where an ignored range from `from` to `stop` should really end. It normally is `stop`, but if a list
+/// that started in the range has more items after it, the whole block around that list is kept too.
+/// The original tidy panics there.
+fn Writer.unsplit(w: Writer, d: bmd.cmark.Doc, s: [u8], from: u64, stop: u64) -> u64 {
+    let i = w.at
+    while i < d.count() && d.event(i).start < from { i += 1 }
+    let depth: u64 = 0
+    // Once past `stop`, the containers above this depth all started before it.
+    let low = NONE
+    let split = false
+    while i < d.count() {
+        let e = d.event(i)
+        if e.op == .End {
+            if depth == 0 { break }
+            depth -= 1
+            if low != NONE { low = std.num.min(low, depth) }
+        } else {
+            if depth == 0 && split { return std.num.max(line_start(s, e.start), stop) }
+            if e.start >= stop {
+                if depth == 0 { return stop }
+                if low == NONE { low = depth }
+                if e.kind == .Item && depth <= low { split = true }
+            }
+            if e.op == .Start { depth += 1 }
+        }
+        i += 1
+    }
+    if split { s.len } else { stop }
+}
