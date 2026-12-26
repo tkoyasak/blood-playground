@@ -1,4 +1,5 @@
-/// `tidy-wasm`: the Markdown formatter as a WebAssembly module, with a JavaScript loader.
+/// `tidy-wasm`: the Markdown formatter as a WebAssembly module, with a JavaScript loader and types. package.json makes
+/// it an npm package; keep the versions the same.
 Package {
     name: "tidy-wasm"
     version: "0.1.0"

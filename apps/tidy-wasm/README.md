@@ -1,27 +1,47 @@
 # tidy-wasm
 
-[`pkg/tidy`](../../pkg/tidy) as a WebAssembly module. Building it needs `wasm-ld`. Run this at the root of the repository:
+A Markdown formatter in Prettier's style, as a WebAssembly module with types for TypeScript. It is [tidy](https://github.com/tkoyasak/blood-playground/tree/main/pkg/tidy), written in [Blood](https://github.com/anomalyco/blood), which began as an unofficial port of the Markdown formatter in [lukeed/tidy](https://github.com/lukeed/tidy).
+
+```ts
+import init, { format } from "tidy-wasm";
+
+await init();
+format("* a\n* b\n"); // "- a\n- b\n"
+format("a long paragraph", { wrap: "always", width: 60 });
+```
+
+`init` finds and loads the module, about 218 KB or 96 KB with gzip. Wait for it once, before the first `format`. An editor lists the options. They can also be a string, as on the command line: `"wrap=always width=60"`.
+
+## Where it runs
+
+It has been tried in Node.js 22 and 24, in Chrome, with Vite and webpack, and in Cloudflare Workers.
+
+Workers get the module at build time, so hand it to `init`:
+
+```ts
+import init, { format } from "tidy-wasm";
+import wasm from "tidy-wasm/tidy.wasm";
+
+await init(wasm);
+```
+
+`init` also takes a `URL`, a `Response` or a promise of one, a `Blob`, and the bytes. `load` takes the same and returns a `format` of its own:
+
+```ts
+import { load } from "tidy-wasm";
+
+const format = await load(fetch("https://example.com/tidy.wasm"));
+```
+
+## Build it
+
+This needs [Blood](https://github.com/anomalyco/blood), `wasm-ld`, and Node.js 22 or newer. In `apps/tidy-wasm`:
 
 ```sh
-blood build tidy_wasm.tidy_format --release --emit cdylib --target wasm32-unknown-unknown --opt z \
-  -o apps/tidy-wasm/tidy.wasm
+npm install
+npm run build    # writes tidy.wasm and LICENSE
+npm test         # runs it, and checks the types
+npm pack         # builds it, and packs what npm would get
 ```
 
-Call it through `tidy.mjs`:
-
-```js
-import { load } from "./tidy.mjs";
-
-const format = await load(fetch("tidy.wasm"));
-format("* a\n* b\n", { wrap: "always", width: 60 });
-```
-
-It has types for TypeScript, in `tidy.d.mts`, so an editor lists the options and a wrong one is an error. The options can also be a string, as on the command line: `"wrap=always width=60"`.
-
-Binaryen's `wasm-opt` makes it smaller, about 218 KB, or 96 KB with gzip:
-
-```sh
-wasm-opt --all-features -Oz --strip-debug --strip-producers tidy.wasm -o tidy.min.wasm
-```
-
-It has been tested in Node.js, not yet in a browser.
+[RELEASING.md](https://github.com/tkoyasak/blood-playground/blob/main/apps/tidy-wasm/RELEASING.md) says how a version gets to npm.

@@ -1,0 +1,101 @@
+# Builds and tests tidy and its npm package, tidy-wasm. A tag such as tidy-wasm-v0.1.0 also stages that
+# version on npm, where a maintainer approves it. See apps/tidy-wasm/RELEASING.md.
+name: tidy-wasm
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["tidy-wasm-v*"]
+    # Not looked at for tags
+    paths: ["pkg/tidy/**", "apps/**", "workspace.blood", ".github/workflows/tidy-wasm.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tidy-wasm-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BLOOD_VERSION: "0.0.23"
+    steps:
+      - uses: actions/checkout@v7
+
+      # A release is built without caches, so that nothing an earlier run left gets into it
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Check that the tag names this version
+        if: github.ref_type == 'tag'
+        working-directory: apps/tidy-wasm
+        run: test "$GITHUB_REF_NAME" = "tidy-wasm-v$(node -p 'require("./package.json").version')"
+
+      - name: Cache Blood
+        id: blood
+        if: github.ref_type != 'tag'
+        uses: actions/cache@v6
+        with:
+          path: ~/.blood
+          key: blood-${{ runner.os }}-${{ runner.arch }}-${{ env.BLOOD_VERSION }}
+
+      - name: Install Blood
+        if: steps.blood.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors "https://github.com/anomalyco/blood/raw/v$BLOOD_VERSION/tools/install/install.sh" -o "$RUNNER_TEMP/install-blood.sh"
+          sh "$RUNNER_TEMP/install-blood.sh" --version "$BLOOD_VERSION"
+
+      - run: echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - run: blood check
+
+      - run: blood test
+
+      - name: Build and test the package
+        working-directory: apps/tidy-wasm
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm test
+          npm pack --ignore-scripts
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tidy-wasm
+          path: apps/tidy-wasm/*.tgz
+          if-no-files-found: error
+
+  # Apart from the build, so that only this job can ask for npm's trust
+  stage:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    env:
+      # Staging needs 11.15 or newer
+      NPM_VERSION: "12.2.3"
+      # Only for the first release: npm trusts this workflow after that
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: tidy-wasm
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Stage on npm
+        run: |
+          npm install --global --no-audit --no-fund "npm@$NPM_VERSION"
+          if [ -n "$NPM_TOKEN" ]; then echo '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' > "$HOME/.npmrc"; fi
+          npm stage publish ./tidy-wasm-*.tgz --access public
+          echo "\`$GITHUB_REF_NAME\` is staged. Approve it on <https://www.npmjs.com/package/tidy-wasm> to release it." >> "$GITHUB_STEP_SUMMARY"

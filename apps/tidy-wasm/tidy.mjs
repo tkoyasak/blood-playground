@@ -15,11 +15,21 @@ function words(options) {
     .join(" ");
 }
 
-/** Load tidy.wasm from its bytes or a fetch, and return `format(text, options)`. */
-export async function load(source) {
+/** Fetch a URL, or read a file: Node.js can't fetch those. */
+async function open(url) {
+  const fs = url.protocol === "file:" && globalThis.process?.getBuiltinModule?.("node:fs/promises");
+  return fs ? fs.readFile(url) : fetch(url);
+}
+
+/** Load tidy.wasm, by default the one next to this file, and return `format(text, options)`. */
+export async function load(source = new URL("./tidy.wasm", import.meta.url)) {
   source = await source;
+  if (source instanceof URL) source = await open(source);
+  if (source.ok === false) throw new Error(`tidy: could not load the module: ${source.status} ${source.url}`);
   if (typeof source.arrayBuffer === "function") source = await source.arrayBuffer();
-  const { instance } = await WebAssembly.instantiate(source);
+  // From bytes it comes with its module, and from a module alone
+  const made = await WebAssembly.instantiate(source);
+  const instance = made.instance ?? made;
   const wasm = instance.exports;
   wasm.__wasm_call_ctors?.();
   const alloc = (size) => {
@@ -56,4 +66,27 @@ export async function load(source) {
       for (const [at, size] of held) wasm.blood_free(at, size);
     }
   };
+}
+
+let ready;
+let formatter;
+
+/** Load the module for `format`, once. A failed load can be tried again. */
+export default function init(source) {
+  ready ??= load(source).then(
+    (format) => {
+      formatter = format;
+    },
+    (error) => {
+      ready = undefined;
+      throw error;
+    },
+  );
+  return ready;
+}
+
+/** Format Markdown, once `init` is done. */
+export function format(text, options) {
+  if (!formatter) throw new Error("tidy: call init() and wait for it first");
+  return formatter(text, options);
 }

@@ -6,7 +6,7 @@ Things written in [Blood](https://github.com/anomalyco/blood), checked with Bloo
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | [`pkg/tidy`](pkg/tidy)             | A Markdown formatter that began as an unofficial port of [lukeed/tidy](https://github.com/lukeed/tidy) |
 | [`apps/tidy-cli`](apps/tidy-cli)   | Its command line                                                                                       |
-| [`apps/tidy-wasm`](apps/tidy-wasm) | Its WebAssembly build                                                                                  |
+| [`apps/tidy-wasm`](apps/tidy-wasm) | Its WebAssembly build, an npm package with types                                                       |
 
 Pages that explain them with figures, in Japanese, are at <https://blood.tkoyasak.workers.dev/>. The site is written in Blood too: see [`site`](site).
 

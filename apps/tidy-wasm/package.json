@@ -1,0 +1,41 @@
+{
+	"name": "tidy-wasm",
+	"version": "0.1.0",
+	"description": "A fast Markdown formatter in Prettier's style, written in Blood and compiled to WebAssembly",
+	"keywords": ["markdown", "formatter", "prettier", "wasm", "webassembly", "blood"],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/tkoyasak/blood-playground.git",
+		"directory": "apps/tidy-wasm"
+	},
+	"homepage": "https://github.com/tkoyasak/blood-playground/tree/main/apps/tidy-wasm#readme",
+	"bugs": "https://github.com/tkoyasak/blood-playground/issues",
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./tidy.d.mts",
+			"default": "./tidy.mjs"
+		},
+		"./tidy.wasm": "./tidy.wasm",
+		"./package.json": "./package.json"
+	},
+	"files": ["tidy.mjs", "tidy.d.mts", "tidy.wasm"],
+	"sideEffects": false,
+	"engines": {
+		"node": ">=22.3"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"build": "node build.mjs",
+		"test": "node --test test/*.test.mjs && tsc -p test && tsc -p test --lib es2022,dom",
+		"prepack": "node build.mjs"
+	},
+	"devDependencies": {
+		"@types/node": "^24.0.0",
+		"binaryen": "^134.0.0",
+		"typescript": "^7.1.2"
+	}
+}

@@ -61,22 +61,41 @@ export interface Options {
 }
 
 /**
+ * Where tidy.wasm comes from: a `URL`, a `Response`, a `Blob`, its bytes, a `WebAssembly.Module`, or a
+ * promise of one of them. This is no more precise than `object` because not every setup that runs this
+ * has the types of all of those.
+ */
+export type Source = object;
+
+/** What `format` is, and what `load` gives. */
+export type Format = (text: string, options?: Options | string) => string;
+
+/**
+ * Load the module for `format`. Call it and wait for it once before the first `format`; further calls
+ * give the same promise.
+ *
+ * Without `source` it finds the tidy.wasm next to this file, in browsers, Node.js, and bundlers that
+ * know `new URL(..., import.meta.url)`. Cloudflare Workers need it: `import wasm from "tidy-wasm/tidy.wasm"`.
+ */
+export default function init(source?: Source): Promise<void>;
+
+/**
  * Format Markdown, and return the result.
  *
  * `options` can also be a string, as on the command line: `"wrap=always width=60"`.
  *
- * @throws {Error} if an option or its value is unknown, or memory runs out.
- */
-export type Format = (text: string, options?: Options | string) => string;
-
-/** The bytes of tidy.wasm, or something that gives them, such as a `Response` or a `Blob`. */
-export type Source = ArrayBuffer | ArrayBufferView | { arrayBuffer(): Promise<ArrayBuffer> };
-
-/**
- * Load tidy.wasm, and return the function that formats.
+ * @throws {Error} if `init` isn't done, an option or its value is unknown, or memory runs out.
  *
  * @example
- * const format = await load(fetch("tidy.wasm"));
+ * await init();
  * format("* a\n* b\n", { wrap: "always", width: 60 });
  */
-export function load(source: Source | PromiseLike<Source>): Promise<Format>;
+export function format(text: string, options?: Options | string): string;
+
+/**
+ * Load a module of its own, and return the function that formats with it, apart from `init` and `format`.
+ *
+ * @example
+ * const format = await load(fetch("https://example.com/tidy.wasm"));
+ */
+export function load(source?: Source): Promise<Format>;

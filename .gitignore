@@ -10,3 +10,6 @@
 # Build outputs
 *.wasm
 /bin/
+node_modules/
+*.tgz
+/apps/tidy-wasm/LICENSE
