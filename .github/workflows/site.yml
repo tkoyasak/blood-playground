@@ -1,5 +1,6 @@
 # Tests and builds the site in site/, and deploys it to Cloudflare Workers from main.
-# Deploying needs two repository secrets: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+# Deploying needs two secrets in the Production environment: CLOUDFLARE_API_TOKEN and
+# CLOUDFLARE_ACCOUNT_ID.
 name: Site
 
 on:
@@ -21,6 +22,8 @@ jobs:
   site:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # Only main gets the environment, and so its secrets
+    environment: ${{ github.ref == 'refs/heads/main' && 'Production' || '' }}
     env:
       # Artery 0.3 names 0.0.19, but that version's wasm code needs a newer Clang than 18
       BLOOD_VERSION: "0.0.23"
