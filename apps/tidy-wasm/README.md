@@ -5,8 +5,10 @@ A Markdown formatter in Prettier's style, as a WebAssembly module with types for
 It is an npm package that is on GitHub's [releases](https://github.com/tkoyasak/blood-playground/releases), not on npmjs.com:
 
 ```sh
-npm install https://github.com/tkoyasak/blood-playground/releases/download/tidy-wasm-v0.1.0/tidy-wasm-0.1.0.tgz
+npm install https://github.com/tkoyasak/blood-playground/releases/download/2026-12-26/tidy-wasm.tgz
 ```
+
+The date is that of the release: take the newest from the list.
 
 npm 12 refuses packages from an address unless the project allows it, with this line in its `.npmrc`. pnpm and older versions of npm don't need it.
 

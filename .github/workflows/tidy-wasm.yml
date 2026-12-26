@@ -1,11 +1,11 @@
-# Builds and tests tidy and its npm package, tidy-wasm. A tag such as tidy-wasm-v0.1.0 also puts that
-# version in a GitHub release. See apps/tidy-wasm/RELEASING.md.
+# Builds and tests tidy and its npm package, tidy-wasm. A tag that is a date, such as 2026-12-26, also
+# puts the package in a GitHub release. See apps/tidy-wasm/RELEASING.md.
 name: tidy-wasm
 
 on:
   push:
     branches: ["**"]
-    tags: ["tidy-wasm-v*"]
+    tags: ["20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]*"]
     # Not looked at for tags
     paths: ["pkg/tidy/**", "apps/**", "workspace.blood", ".github/workflows/tidy-wasm.yml"]
   workflow_dispatch:
@@ -31,10 +31,15 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: Check that the tag names this version
+      # 2026-12-26 is version 2026.12.26, and 2026-12-26.2, the second that day, is 2026.12.26-2
+      - name: Take the version from the tag
         if: github.ref_type == 'tag'
         working-directory: apps/tidy-wasm
-        run: test "$GITHUB_REF_NAME" = "tidy-wasm-v$(node -p 'require("./package.json").version')"
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})(\.([0-9]+))?$ ]]
+          date --date "${GITHUB_REF_NAME%.*}" > /dev/null
+          npm version --no-git-tag-version \
+            "${BASH_REMATCH[1]}.$((10#${BASH_REMATCH[2]})).$((10#${BASH_REMATCH[3]}))${BASH_REMATCH[5]:+-${BASH_REMATCH[5]}}"
 
       - name: Cache Blood
         id: blood
@@ -63,11 +68,12 @@ jobs:
           npm run build
           npm test
           npm pack --ignore-scripts
+          mv tidy-wasm-*.tgz tidy-wasm.tgz
 
       - uses: actions/upload-artifact@v7
         with:
           name: tidy-wasm
-          path: apps/tidy-wasm/*.tgz
+          path: apps/tidy-wasm/tidy-wasm.tgz
           if-no-files-found: error
 
   # Apart from the build, so that only this job can write to the repository
@@ -89,11 +95,11 @@ jobs:
       # A release made on GitHub, which made the tag, is there already and only gets the package
       - name: Release
         run: |
-          file=$(ls tidy-wasm-*.tgz)
+          file=tidy-wasm.tgz
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$file"
-          printf 'Install it with npm:\n\n```sh\nnpm install %s\n```\n\nnpm 12 needs `allow-remote=root` in the `.npmrc` of the project for this.\n' "$url" > notes.md
+          printf 'Install tidy-wasm with npm:\n\n```sh\nnpm install %s\n```\n\nnpm 12 needs `allow-remote=root` in the `.npmrc` of the project for this.\n' "$url" > notes.md
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "$file"
           else
-            gh release create "$GITHUB_REF_NAME" "$file" --verify-tag --title "${GITHUB_REF_NAME/-v/ }" --notes-file notes.md
+            gh release create "$GITHUB_REF_NAME" "$file" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
           fi
