@@ -5,7 +5,7 @@
 <title>Blood版tidyの最適化</title>
 <meta name="description" content="Markdownを整形するプログラムtidyをBloodに移植し、速くするためにした最適化を図で説明するページ。最初の移植版から順に、文字の表、SIMD、データの圧縮、コードスパンの確定、読み直しの削減を並べる。文字を選ぶと判定の仕組みが動き、行数を変えると読む量が変わる。白地に黒と赤の図解つき技術解説。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Noto+Sans+JP:wght@400;700;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,400;112,700;112,800&family=Noto+Sans+JP:wght@400;700;900&display=swap">
 <style>
 /* 白・黒・信号の赤・灰色1つ。灰色は以前のやり方、赤は今のやり方 */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#000,#f3f3f3);--sub:light-dark(#555,#b4b4b4);--old:light-dark(#d6d6d6,#454545);--red:#e4002b;--redt:light-dark(#d10027,#ff6078);--hair:light-dark(#bbb,#4a4a4a)}
