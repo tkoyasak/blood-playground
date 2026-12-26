@@ -1,6 +1,6 @@
 # site
 
-The pages that explain this repository's projects with figures, in Japanese, at <https://blood-playground.tkoyasak.workers.dev/>. It is an [Artery](https://artery.blood.gives/) app: a Cloudflare Worker written in Blood.
+The pages that explain this repository's projects with figures, in Japanese, at <https://blood.tkoyasak.workers.dev/>. It is an [Artery](https://artery.blood.gives/) app: a Cloudflare Worker written in Blood.
 
 ```sh
 npm install

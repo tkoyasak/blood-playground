@@ -12,7 +12,7 @@ There are two kinds, in different languages and places.
 | Pages that explain something with figures                 | Japanese only | `site/app/<page>.blood`      |
 | README, PERFORMANCE.md, other Markdown, and code comments | English only  | In the package they describe |
 
-The site is <https://blood-playground.tkoyasak.workers.dev/>, an Artery app (a Cloudflare Worker written in Blood) in `site/`. **Anything under `site/` that reaches `main` is deployed and public.** Read `site/README.md` first, and <https://artery.blood.gives/guide> for templates and routes. If the user has not asked for it to be published, ask before pushing.
+The site is <https://blood.tkoyasak.workers.dev/>, an Artery app (a Cloudflare Worker written in Blood) in `site/`. **Anything under `site/` that reaches `main` is deployed and public.** Read `site/README.md` first, and <https://artery.blood.gives/guide> for templates and routes. If the user has not asked for it to be published, ask before pushing.
 
 ## Add an illustrated page
 

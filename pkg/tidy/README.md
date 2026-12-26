@@ -26,7 +26,7 @@ The structure is still that of tidy and pulldown-cmark: a block pass, an inline 
 - **Hostile input.** Repeated patterns that take the original quadratic time, such as thousands of `[a]: u` lines, take linear time. `markdown/scaling_tests.blood` keeps it that way.
 - **Two panics.** The original panics on a very wide table with many short rows, and on an ignored range that ends inside a list. Both are formatted here. Everywhere else, the output is meant to be the same, and a difference is a bug.
 
-[PERFORMANCE.md](PERFORMANCE.md) has the details, the measurements, and what didn't help. An [illustrated guide](https://blood-playground.tkoyasak.workers.dev/tidy/optimizations) (in Japanese) shows them in figures.
+[PERFORMANCE.md](PERFORMANCE.md) has the details, the measurements, and what didn't help. An [illustrated guide](https://blood.tkoyasak.workers.dev/tidy/optimizations) (in Japanese) shows them in figures.
 
 ## Limits
 

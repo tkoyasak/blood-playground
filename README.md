@@ -8,7 +8,7 @@ Things written in [Blood](https://github.com/anomalyco/blood), checked with Bloo
 | [`apps/tidy-cli`](apps/tidy-cli)   | Its command line                                                                                       |
 | [`apps/tidy-wasm`](apps/tidy-wasm) | Its WebAssembly build                                                                                  |
 
-Pages that explain them with figures, in Japanese, are at <https://blood-playground.tkoyasak.workers.dev/>. The site is written in Blood too: see [`site`](site).
+Pages that explain them with figures, in Japanese, are at <https://blood.tkoyasak.workers.dev/>. The site is written in Blood too: see [`site`](site).
 
 ## Development
 
