@@ -1,6 +1,6 @@
 import { defineConfig } from "cf/config";
 
-// An Artery app with no bindings, at https://blood-playground.<your subdomain>.workers.dev/.
+// An Artery app with no bindings, at https://blood-playground.tkoyasak.workers.dev/.
 export default defineConfig({
 	worker: {
 		name: "blood-playground",

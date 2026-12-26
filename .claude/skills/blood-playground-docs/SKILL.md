@@ -1,6 +1,6 @@
 ---
 name: blood-playground-docs
-description: Use when writing or changing documentation in this repository - adding an illustrated page to the GitHub Pages site under docs/, updating its index page, or editing a README or PERFORMANCE.md.
+description: Use when writing or changing documentation in this repository - adding an illustrated page to the site in site/, updating its list of pages, or editing a README or PERFORMANCE.md.
 ---
 
 # Documentation in blood-playground
@@ -9,18 +9,18 @@ There are two kinds, in different languages and places.
 
 | Kind                                                      | Language      | Place                        |
 | --------------------------------------------------------- | ------------- | ---------------------------- |
-| Pages that explain something with figures                 | Japanese only | `docs/<project>/<page>.html` |
+| Pages that explain something with figures                 | Japanese only | `site/app/<page>.blood`      |
 | README, PERFORMANCE.md, other Markdown, and code comments | English only  | In the package they describe |
 
-The site is <https://tkoyasak.github.io/blood-playground/>, served from `/docs` on `main`. **Anything pushed under `docs/` is public.** If the user has not asked for it to be published, ask before pushing.
+The site is <https://blood-playground.tkoyasak.workers.dev/>, an Artery app (a Cloudflare Worker written in Blood) in `site/`. **Anything under `site/` that reaches `main` is deployed and public.** Read `site/README.md` first, and <https://artery.blood.gives/guide> for templates and routes. If the user has not asked for it to be published, ask before pushing.
 
 ## Add an illustrated page
 
 1. **Collect the facts.** Take numbers and mechanisms from `PERFORMANCE.md`, the code, or a real measurement, never from memory. Measure what is missing.
-2. **Read the model.** `docs/tidy/optimizations.html` sets the look and the structure. Reuse its fonts, colors, and text styles as they are, and add only the CSS that new figures need.
-3. **Write the page** as one self-contained HTML file. Name it in lowercase English words joined by hyphens. Only the list of pages is called `index.html`.
-4. **Link it both ways.** Put a link back to the list (`../`) at the top of the page, and add a `.page` link to `docs/index.html`. A new project gets its own `<section>` there.
-5. **Link it from the package's README**, in English, saying that the page is in Japanese.
+2. **Read the model.** `site/app/optimizations.blood` (text), `site/app/figures.blood` (figures), and `site/public/tidy/` (style and script) set the look and the structure. Shared rules are in `site/public/site.css`. Add only the CSS that new figures need.
+3. **Write the page.** Its text goes in templates in `site/app/<page>.blood`, one per band of the page. Its style and script go in `site/public/<project>/<page>.css` and `.js`. Name it in lowercase English words, joined by underscores in the `.blood` file and by hyphens in the address.
+4. **Fill figures in on the server.** Compute their values in Blood, and render every state a reader can pick. The script only changes which one shows. Templates refuse a value in `style`, so use `site.strip` or a function like it.
+5. **Link it.** Give it a route at `/<project>/<page>` in `site/app/site.blood`, add it to `site.projects` in `site/app/home.blood`, and put a link back to `/` at its top. A test checks this. Link it from the package's README too, in English, saying that the page is in Japanese.
 6. **Check and publish** as described below.
 
 ## Writing
@@ -49,6 +49,7 @@ The site is <https://tkoyasak.github.io/blood-playground/>, served from `/docs` 
 
 ## Checks
 
+- In `site/`, `npx artery test` and `npx artery build` pass. These need Node 24. `npx artery dev` serves the site at <http://localhost:8787>.
 - Open the page at 390, 600, and 1280 pixels wide, in light and in dark mode.
 - `document.documentElement.scrollWidth` equals the window's width, there are no script errors, and the controls work.
 - Google Fonts may be out of reach where you work. Weights then look different from the real page, so look again once it is live.
@@ -62,7 +63,7 @@ The site is <https://tkoyasak.github.io/blood-playground/>, served from `/docs` 
 
 ## Publish
 
-1. Commit with a short message in English, push to `main`, and check that `HEAD` and `origin/main` match.
-2. The site updates in about a minute. Add `?t=<number>` to the address to get past the cache.
+1. Commit with a short message in English. Push to a branch first to have GitHub Actions test and build the site without deploying it.
+2. Push to `main`. The Site workflow deploys it, with the Cloudflare secrets of the Production environment. Wait for that run to pass.
 3. Open the live page. Look at the font weights and the layout, and follow the links to and from the list. Fix and push again if something is off.
-4. Report the public address, and mention that a page opened earlier may show its old version for about ten minutes.
+4. Report the public address, and mention that a page opened earlier may show its old version for about five minutes.

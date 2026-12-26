@@ -8,7 +8,7 @@ Things written in [Blood](https://github.com/anomalyco/blood), checked with Bloo
 | [`apps/tidy-cli`](apps/tidy-cli)   | Its command line                                                                                       |
 | [`apps/tidy-wasm`](apps/tidy-wasm) | Its WebAssembly build                                                                                  |
 
-Pages that explain them with figures, in Japanese, are at <https://tkoyasak.github.io/blood-playground/>.
+Pages that explain them with figures, in Japanese, are at <https://blood-playground.tkoyasak.workers.dev/>. The site is written in Blood too: see [`site`](site).
 
 ## Development
 
@@ -19,4 +19,4 @@ blood test
 
 Libraries go in `pkg/` and the programs that use them in `apps/`. Any folder there with a `package.blood` joins the workspace, with no change to `workspace.blood`.
 
-The site is served from `docs/`. A page goes in `docs/<project>/`, with a link to it in `docs/index.html`.
+The site in `site/` is a workspace of its own, with its own commands. A push to `main` that changes it deploys it to Cloudflare Workers.
