@@ -1,6 +1,6 @@
 ---
 name: blood-playground-docs
-description: Use when writing or changing documentation in this repository - adding an illustrated page to the site in site/, updating its list of pages, or editing a README or PERFORMANCE.md.
+description: Use when writing or changing documentation in this repository - adding an illustrated page to the site in site/, updating its list of pages, editing a README or PERFORMANCE.md, or bringing them up to date after moving to a new version of Blood.
 ---
 
 # Documentation in blood-playground
@@ -28,13 +28,14 @@ The site is <https://blood-playground.tkoyasak.workers.dev/>, an Artery app (a C
 - One section explains one idea: what was wrong, what was done, a figure, and the effect.
 - A figure shows the mechanism itself, not boxes with names in them. Before and after, side by side, usually works best.
 - Make a figure interactive only where trying it helps, such as picking a character to see its calculation. It must already show something useful before anyone touches it.
-- Compute the values in a figure with a script, from the same tables and formulas as the program, where possible.
+- Compute the values in a figure from the same tables and formulas as the program, where possible.
 - Explain a technical term briefly where it first appears.
 - Include what didn't help, and what is left to do.
 
 ## Numbers
 
 - Say what was measured (the whole process or only the work inside it), how many times, and whether it is a median.
+- Name the version of Blood that was measured, if it isn't the one the site names.
 - The same program gives different times in different sessions. Keep such results apart, and say that they can't be compared directly.
 - Effects measured one by one may not add up to the total. Say so when they don't.
 - When comparing with the Rust original, say if only the Blood side was tuned, so that nobody reads it as a verdict on the languages.
@@ -49,7 +50,7 @@ The site is <https://blood-playground.tkoyasak.workers.dev/>, an Artery app (a C
 
 ## Checks
 
-- In `site/`, `npx artery test` and `npx artery build` pass. These need Node 24. `npx artery dev` serves the site at <http://localhost:8787>.
+- In `site/`, `npx artery test` and `npx artery build` pass. These need Node 24. If it isn't installed, run `npm install node@24` in a folder outside the repository, and put its `node_modules/node/bin` first in `PATH`. `npx artery dev` serves the site at <http://localhost:8787>.
 - Open the page at 390, 600, and 1280 pixels wide, in light and in dark mode.
 - `document.documentElement.scrollWidth` equals the window's width, there are no script errors, and the controls work.
 - Google Fonts may be out of reach where you work. Weights then look different from the real page, so look again once it is live.
@@ -61,9 +62,16 @@ The site is <https://blood-playground.tkoyasak.workers.dev/>, an Artery app (a C
 - When code or ideas come from another project, credit it in the README and add its notice to the package's `LICENSE`. Say whether code or only ideas were taken.
 - If Blood code changed as well, run `blood check` and `blood test`.
 
+## After moving to a new version of Blood
+
+1. Read `share/migrations/UPGRADE.md` in the new toolchain. Run `blood check`, `blood test`, and `blood lint` at the root, and `npx artery test` and `npx artery build` in `site/`.
+2. Check that the output of `tidy` hasn't changed. Measure its speed with both versions in one session, and the size of the WebAssembly module as `apps/tidy-wasm/README.md` builds it.
+3. Change the version everywhere it is written: the root `README.md`, `site.BLOOD` in `site/app/site.blood` (the pages show it), and `BLOOD_VERSION` in `.github/workflows/site.yml`, and `site/README.md`.
+4. Where the new version changed a result, update the size in `apps/tidy-wasm/README.md`, and add the result to `pkg/tidy/PERFORMANCE.md` and the page about it. Keep the old numbers, with the version they were measured with.
+
 ## Publish
 
 1. Commit with a short message in English. Push to a branch first to have GitHub Actions test and build the site without deploying it.
-2. Push to `main`. The Site workflow deploys it, with the Cloudflare secrets of the Production environment. Wait for that run to pass.
-3. Open the live page. Look at the font weights and the layout, and follow the links to and from the list. Fix and push again if something is off.
+2. Push to `main`. The Site workflow deploys it, with the Cloudflare secrets of the Production environment. Wait for that run to pass (`gh run watch`). It runs only when `site/` or the workflow itself has changed.
+3. Open the live page, with `?t=<number>` after the address to get past the cache. Look at the font weights and the layout, and follow the links to and from the list. Fix and push again if something is off.
 4. Report the public address, and mention that a page opened earlier may show its old version for about five minutes.
