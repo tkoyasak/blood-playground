@@ -8,6 +8,12 @@ It is an npm package that is on GitHub's [releases](https://github.com/tkoyasak/
 npm install https://github.com/tkoyasak/blood-playground/releases/download/tidy-wasm-v0.1.0/tidy-wasm-0.1.0.tgz
 ```
 
+npm 12 refuses packages from an address unless the project allows it, with this line in its `.npmrc`. pnpm and older versions of npm don't need it.
+
+```ini
+allow-remote=root
+```
+
 ```ts
 import init, { format } from "tidy-wasm";
 

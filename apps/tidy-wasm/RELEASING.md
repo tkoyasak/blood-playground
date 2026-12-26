@@ -4,7 +4,7 @@ Pushing a tag makes GitHub Actions build and test that version, and put its npm 
 
 1. Set the new version in `package.json` and `package.blood`, and in the address in `README.md`. Run `npm install` to put it in `package-lock.json`. A test checks that they agree.
 2. Push that to `main`, and wait for the tidy-wasm workflow to pass.
-3. Push a tag with the version. Publishing a release with a new tag of that name on GitHub does the same, and keeps the notes written there.
+3. Push a tag with the version. [Publishing a release](https://github.com/tkoyasak/blood-playground/releases/new) with a new tag of that name on GitHub does the same, from a phone too, and keeps the notes written there.
 
    ```sh
    git tag tidy-wasm-v0.1.0
