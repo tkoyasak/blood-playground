@@ -22,8 +22,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      # The version Artery 0.3 needs, not the one the rest of the repository uses
-      BLOOD_VERSION: "0.0.19"
+      # Artery 0.3 names 0.0.19, but that version's wasm code needs a newer Clang than 18
+      BLOOD_VERSION: "0.0.23"
     steps:
       - uses: actions/checkout@v7
 

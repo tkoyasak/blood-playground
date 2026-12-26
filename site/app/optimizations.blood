@@ -105,7 +105,7 @@ pub struct site.Stages {
     <p>そこで、256種類のバイトそれぞれに「印かどうか」を書いた表を用意しました。1回引けば答えが出ます。木を入れる場所を先に確保する変更と合わせて、21ms縮みました。</p>
     <figure><div class="two s">
     <div><h3>以前：「a」を順に比べる</h3><div class="chain"><div><code>*</code> ではない</div><div><code>_</code> ではない</div><div><code>[</code> ではない</div><div>… 残りの印とも比べる</div><div>ふつうの文字だった</div></div></div>
-    <div><h3>今：表の「a」の場所を見る</h3><div class="look">{#each look as c}<span class="{#if c.hit}on{/if}">{c.shown}</span>{/each}</div></div>
+    <div><h3>今：表の「a」の場所を見る</h3><div class="look">{#each look as c}<span class="{#if c.hit}on{/if}">{c.text}</span>{/each}</div></div>
     </div><figcaption>表の一部。赤い文字だけが印で、「a」の場所には「印ではない」と書いてあります。</figcaption></figure>
     </article>
     </div></div></section>
@@ -134,7 +134,7 @@ pub struct site.ByteTable {
     <h2>SIMDのコードを、1行ずつ見る</h2>
     <p>自分たちで書くのは、16個ずつの表2つと、次の印まで飛ぶこの1行だけです。間の文字は1つずつ見ません。</p>
     <pre>i = std.bytes.find_stop_nibble(s, i, s.len, LOW, HIGH)</pre>
-    <figure><div class="jump">{#each jump as c}<span class="{#if c.hit}k{:else}p{/if}">{c.shown}</span>{/each}</div><figcaption>赤が止まる場所。ほかの文字は飛ばします。</figcaption></figure>
+    <figure><div class="jump">{#each jump as c}<span class="{#if c.hit}k{:else}p{/if}">{c.text}</span>{/each}</div><figcaption>赤が止まる場所。ほかの文字は飛ばします。</figcaption></figure>
     <h3 style="margin-top:32px">関数の中で起きること</h3>
     <p>32文字を一度に読み、全部に同じ計算をします。図はそのうち最初の8文字です。一番上の文字を押すと、その文字の列をたどれます。</p>
     <div class="steps" id="steps">{#each steps as s}{s}{/each}<div><div><b>先頭に並ぶ0を数える</b><code>mask.trailing_zeros()</code><small>tzcnt</small></div><div class="ans"><span class="num">{skipped}</span>文字飛ばした所が、最初の印</div></div></div>
@@ -218,7 +218,7 @@ pub struct site.Nodes {
     <article id="close">
     <h2>閉じる印も、SIMDで探す</h2>
     <p>閉じる側を1文字ずつ探すと、文字の数だけ「ここで終わりか？」と分かれ道ができます。CPUは先を予想して進み、外れるとやり直します。まとめて調べると、分かれ道そのものが減ります。短いコードスパンでも効きました。</p>
-    <figure><div class="two s"><div><h3>以前：9回の判定</h3><div class="tick"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span></div><div class="cells">{#each close as c}<span>{c.shown}</span>{/each}</div></div><div><h3>今：まとめて1回</h3><div class="brace" style="margin-top:10px"></div><div class="cells">{#each close as c}<span class="{#if c.hit}k{/if}">{c.shown}</span>{/each}</div></div></div></figure>
+    <figure><div class="two s"><div><h3>以前：9回の判定</h3><div class="tick"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span></div><div class="cells">{#each close as c}<span>{c.text}</span>{/each}</div></div><div><h3>今：まとめて1回</h3><div class="brace" style="margin-top:10px"></div><div class="cells">{#each close as c}<span class="{#if c.hit}k{/if}">{c.text}</span>{/each}</div></div></div></figure>
     <p class="gain">パースが約5ms減</p>
     </article>
     <article id="first">

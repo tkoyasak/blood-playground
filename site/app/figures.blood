@@ -89,9 +89,11 @@ pub fn site.first_stop(s: str) -> u64 {
     s.len()
 }
 
-/// A character of a figure.
+/// A character of a figure: `text` is the character, `shown` makes a space visible on a button, and
+/// `name` is for reading aloud.
 pub struct site.Mark {
     pub i: u64
+    pub text: str
     pub shown: str
     pub name: str
     pub hit: bool
@@ -106,6 +108,7 @@ pub fn site.marks(s: str, chosen: u64) -> Vec<site.Mark> {
         let space: bool = s.byte(i) == ' '
         out.push(site.Mark {
             i,
+            text: c.clone(),
             shown: if space { "␣" } else { c.clone() },
             name: if space { "空白" } else { c.clone() },
             hit: shared_bits(s.byte(i)) != 0,
