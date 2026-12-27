@@ -107,6 +107,8 @@ Few entities stand for two characters, but each had a 4-byte slot for the second
 
 Blood 0.0.23 then made it 218 KB, from 253 KB with 0.0.22, with no change to the code. The speed of the command line stayed the same (medians of 103 ms and 105 ms in one session).
 
+Blood 0.0.25 changed little: the module is 219 KB, and the command line is as fast as with 0.0.23. The medians of 40 runs each, taken in turn in one session, were 128 ms and 130 ms. That was on a 4-core Xeon at 2.1 GHz, with other text of the same size, so they can't be compared with the times above.
+
 ## What didn't help
 
 Kept, as it does no harm:

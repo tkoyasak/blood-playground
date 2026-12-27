@@ -28,7 +28,7 @@ jobs:
     environment: ${{ github.ref == 'refs/heads/main' && 'Production' || '' }}
     env:
       # Artery 0.3 names 0.0.19, but that version's wasm code needs a newer Clang than 18
-      BLOOD_VERSION: "0.0.23"
+      BLOOD_VERSION: "0.0.25"
     steps:
       - uses: actions/checkout@v7
 
