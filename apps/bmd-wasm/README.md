@@ -22,7 +22,7 @@ format("* a\n* b\n"); // "- a\n- b\n"
 format("a long paragraph", { wrap: "always", width: 60 });
 ```
 
-`init` finds and loads the module, about 218 KB or 96 KB with gzip. Wait for it once, before the first `format`. An editor lists the options. They can also be a string, as on the command line: `"wrap=always width=60"`.
+`init` finds and loads the module, about 219 KB or 96 KB with gzip. Wait for it once, before the first `format`. An editor lists the options. They can also be a string, as on the command line: `"wrap=always width=60"`.
 
 ## Where it runs
 

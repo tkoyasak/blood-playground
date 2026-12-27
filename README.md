@@ -1,6 +1,6 @@
 # blood-playground
 
-Things written in [Blood](https://github.com/anomalyco/blood), checked with Blood 0.0.23.
+Things written in [Blood](https://github.com/anomalyco/blood), checked with Blood 0.0.25.
 
 | Path                             | What it is                                                                                             |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------ |
