@@ -71,7 +71,7 @@ The site is <https://blood.tkoyasak.workers.dev/>, an Artery app (a Cloudflare W
 
 ## Publish
 
-1. Commit with a short message in English. Push to a branch first to have GitHub Actions test and build the site without deploying it.
+1. Commit with a short message in English. GitHub Actions runs only on pushes to `main`, so run the checks above yourself first. To have it test and build a branch without deploying, start the workflow by hand on that branch.
 2. Push to `main`. The Site workflow deploys it, with the Cloudflare secrets of the Production environment. Wait for that run to pass (`gh run watch`). It runs only when `site/` or the workflow itself has changed.
 3. Open the live page, with `?t=<number>` after the address to get past the cache. Look at the font weights and the layout, and follow the links to and from the list. Fix and push again if something is off.
 4. Report the public address, and mention that a page opened earlier may show its old version for about five minutes.

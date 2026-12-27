@@ -1,12 +1,12 @@
-# Tests and builds the site in site/, and deploys it to Cloudflare Workers from main.
+# Tests and builds the site in site/, and deploys it to Cloudflare Workers, on a push to main.
+# Run by hand on another branch, it only tests and builds.
 # Deploying needs two secrets in the Production environment: CLOUDFLARE_API_TOKEN and
 # CLOUDFLARE_ACCOUNT_ID.
 name: Site
 
 on:
   push:
-    # Not for the tags of releases
-    branches: ["**"]
+    branches: [main]
     paths: ["site/**", ".github/workflows/site.yml"]
   workflow_dispatch:
 

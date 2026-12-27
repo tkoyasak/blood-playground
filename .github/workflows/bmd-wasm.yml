@@ -4,7 +4,7 @@ name: bmd-wasm
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
     paths: ["pkg/bmd/**", "apps/**", "workspace.blood", ".github/workflows/bmd-wasm.yml"]
   workflow_dispatch:
 
