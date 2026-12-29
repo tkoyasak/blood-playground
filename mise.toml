@@ -1,7 +1,7 @@
 # The tools everything here is built with: run `mise install`. Clang with `wasm-ld`, which the
 # WebAssembly builds also need, comes from the system.
 [tools]
-blood = "0.0.25"
+blood = "0.0.26"
 node = "24"
 pnpm = "12.31.0"
 # Keep it the same as vite-plus in pnpm-workspace.yaml
