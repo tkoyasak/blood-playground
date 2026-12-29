@@ -19,6 +19,8 @@ try {
     "build",
     "bmd_wasm.bmd_format",
     "--release",
+    "--lto",
+    "full",
     "--emit",
     "cdylib",
     "--target",
