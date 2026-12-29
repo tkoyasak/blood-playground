@@ -4,3 +4,8 @@
 blood = "0.0.25"
 node = "24"
 pnpm = "12.31.0"
+# Keep it the same as vite-plus in pnpm-workspace.yaml
+vp = "1.12.0"
+# Run by the pre-commit hook: see vite.config.ts
+betterleaks = "2.0.3"
+pinact = "5.0.2"

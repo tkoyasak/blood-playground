@@ -1,0 +1,3 @@
+# mise finds the tools even where it isn't activated, as in an editor. One task at a time, so that
+# betterleaks doesn't read a workflow while pinact rewrites it.
+mise exec -- vp staged --concurrent false
