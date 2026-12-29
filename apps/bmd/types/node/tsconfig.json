@@ -7,5 +7,5 @@
     "module": "nodenext",
     "types": ["node"]
   },
-  "files": ["types.mts"]
+  "files": ["types.ts"]
 }

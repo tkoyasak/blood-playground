@@ -1,5 +1,5 @@
 {
   "extends": "../node/tsconfig.json",
   "compilerOptions": { "lib": ["es2022", "dom"] },
-  "files": ["types.mts"]
+  "files": ["types.ts"]
 }
