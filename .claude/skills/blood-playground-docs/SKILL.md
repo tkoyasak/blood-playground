@@ -65,7 +65,7 @@ The site is <https://blood.tkoyasak.workers.dev/>, an Artery app (a Cloudflare W
 
 ## After changing how `bmd` is built
 
-This covers the options in `apps/bmd/wasm/build.mjs` and the versions of the tools it uses.
+This covers the options in `apps/bmd/wasm/build.ts` and the versions of the tools it uses.
 
 1. Run `vpr build` and then `vpr test` in `apps/bmd`. The tests use the `bmd.wasm` that is there, so an old one can pass.
 2. Keep the module from before the change. Compare the output of both on many files and option sets, and measure their speed in one session.

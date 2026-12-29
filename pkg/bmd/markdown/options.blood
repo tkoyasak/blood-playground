@@ -51,7 +51,7 @@ pub fn Options.preserve() -> Options {
 @derive(Show) pub struct BadOption { name: str, value: str }
 
 /// Set one option from its name and value, as the command line takes them.
-/// The TypeScript types in apps/bmd/wasm/bmd.d.mts list the same names and values.
+/// The TypeScript types in apps/bmd/wasm/bmd.ts list the same names and values.
 pub fn Options.set(mut o: Options, name: str, value: str) -> () fails { BadOption } {
     let ok = true
     if name == "width" { o.width = try { std.num.parse_u64(value)? } catch { _ => fail BadOption { name: name.clone(), value: value.clone() } } }

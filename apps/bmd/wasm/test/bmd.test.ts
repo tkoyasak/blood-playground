@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
-import init, { format, load } from "@tkoyasak/bmd/wasm";
+import init, { format, load, type Options } from "@tkoyasak/bmd/wasm";
 import { expect, test } from "vite-plus/test";
 
-const file = (path) => new URL(path, import.meta.url);
+const file = (path: string) => new URL(path, import.meta.url);
 const wasm = readFileSync(file("../bmd.wasm"));
 const sample = `Head
 ====
@@ -78,7 +78,9 @@ test("options can be an object or a string", async () => {
     "wrap=always,width=3",
     "wrap=always\nwidth=3",
   ]) {
-    expect(() => format("a", bad), JSON.stringify(bad)).toThrow(/^bmd: bad options/);
+    expect(() => format("a", bad as Options | string), JSON.stringify(bad)).toThrow(
+      /^bmd: bad options/,
+    );
   }
 });
 
@@ -101,10 +103,10 @@ test("a result can be much larger than its source", async () => {
 
 test("memory is given back, after errors too", async () => {
   const { instance } = await WebAssembly.instantiate(wasm);
-  const { memory } = instance.exports;
+  const memory = instance.exports.memory as WebAssembly.Memory;
   // `load` takes a module's instance as it comes, so give it this one to watch its memory
   const { instantiate } = WebAssembly;
-  WebAssembly.instantiate = async () => instance;
+  WebAssembly.instantiate = (async () => instance) as unknown as typeof instantiate;
   const own = await load(wasm).finally(() => (WebAssembly.instantiate = instantiate));
   const text = sample.repeat(100);
   const use = () => {
@@ -118,14 +120,14 @@ test("memory is given back, after errors too", async () => {
 });
 
 test("the types list the options that the formatter knows", async () => {
-  const types = {};
+  const types: Record<string, string[]> = {};
   for (const [, name, values] of readFileSync(file("../bmd.d.mts"), "utf8").matchAll(
     /^ {2}(\w+)\?: (.*);$/gm,
   )) {
     types[name] = [...values.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
   }
-  const known = {};
-  let name;
+  const known: Record<string, string[]> = {};
+  let name = "";
   const source = readFileSync(file("../../../../pkg/bmd/markdown/options.blood"), "utf8");
   for (const [, what, value] of source.matchAll(/\b(name|value) == "([^"]+)"/g)) {
     if (what === "name") known[(name = value)] = [];

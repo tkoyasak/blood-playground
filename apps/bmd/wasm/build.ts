@@ -1,4 +1,5 @@
-// Builds what the npm package in the folder above holds and git doesn't: bmd.wasm, made smaller, and LICENSE.
+// Builds what the npm package in the folder above holds and git doesn't, after `vp pack` made the scripts:
+// bmd.wasm, made smaller, and LICENSE.
 // It needs `blood` and `wasm-ld` in PATH.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync, statSync } from "node:fs";
@@ -8,7 +9,7 @@ import { join } from "node:path";
 const here = import.meta.dirname;
 const npm = join(here, "..");
 const root = join(npm, "../..");
-const run = (command, ...args) =>
+const run = (command: string, ...args: string[]) =>
   execFileSync(command, args, { cwd: root, stdio: ["ignore", process.stderr, process.stderr] });
 
 const work = mkdtempSync(join(tmpdir(), "bmd-wasm-"));
