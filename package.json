@@ -7,5 +7,8 @@
   },
   "devDependencies": {
     "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

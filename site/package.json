@@ -9,9 +9,9 @@
     "deploy": "artery deploy"
   },
   "devDependencies": {
-    "artery-workers": "^0.3.0",
-    "cf": "^1.2.0",
-    "wrangler": "^4.177.0"
+    "artery-workers": "catalog:",
+    "cf": "catalog:",
+    "wrangler": "catalog:"
   },
   "engines": {
     "node": ">=24"

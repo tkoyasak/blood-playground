@@ -39,11 +39,11 @@
     "prepack": "node wasm/build.mjs"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
-    "binaryen": "^134.0.0",
-    "typescript": "^7.1.2"
+    "@types/node": "catalog:",
+    "binaryen": "catalog:",
+    "typescript": "catalog:"
   },
   "engines": {
-    "node": ">=22.3"
+    "node": ">=24"
   }
 }

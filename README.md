@@ -29,7 +29,7 @@ blood test
 
 Libraries go in `pkg/` and the programs that use them in `apps/`. Any folder there, or in `apps/bmd/`, with a `package.blood` joins the workspace, with no change to `workspace.blood`.
 
-The folders with a `package.json`, `apps/bmd` and `site`, are a pnpm workspace with one `pnpm-lock.yaml` at the root. Any folder in `apps/` with a `package.json` joins it.
+The folders with a `package.json`, `apps/bmd` and `site`, are a pnpm workspace with one `pnpm-lock.yaml` at the root. Any folder in `apps/` with a `package.json` joins it. The versions of dependencies are in the catalog of `pnpm-workspace.yaml`, exact, and a `package.json` refers to them as `catalog:`.
 
 Vite+ runs pnpm and the scripts: `vp install` installs packages, `vpr <script>` runs a script of `package.json`, and `vpx <command>` runs a command that a package brings.
 

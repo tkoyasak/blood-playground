@@ -1,6 +1,6 @@
 # @tkoyasak/bmd
 
-A Markdown formatter in [Prettier](https://prettier.io/)'s style, as a WebAssembly module of about 219 KB (96 KB with gzip). It has no dependencies, comes with types for TypeScript, and runs in Node.js, browsers, and Cloudflare Workers.
+A Markdown formatter in [Prettier](https://prettier.io/)'s style, as a WebAssembly module of about 219 KB (96 KB with gzip). It has no dependencies, comes with types for TypeScript, and runs in Node.js 24 or newer, browsers, and Cloudflare Workers.
 
 ```sh
 npm install @tkoyasak/bmd
@@ -102,7 +102,7 @@ import { load } from "@tkoyasak/bmd/wasm";
 const format = await load(fetch("https://example.com/bmd.wasm"));
 ```
 
-It has been tried in Node.js 22 and 24, in Chrome, with Vite and webpack, and in Cloudflare Workers.
+It has been tried in Node.js 24, in Chrome, with Vite and webpack, and in Cloudflare Workers.
 
 ## Versions
 
