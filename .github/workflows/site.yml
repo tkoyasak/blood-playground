@@ -27,20 +27,22 @@ jobs:
     # Only main gets the environment, and so its secrets
     environment: ${{ github.ref == 'refs/heads/main' && 'Production' || '' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Blood, Node, and pnpm, from mise.toml
-      - uses: jdx/mise-action@v5
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          install_args: blood node pnpm
 
       - name: Cache pnpm's downloads
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.local/share/pnpm/store
           key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       # Blood compiles only what changed since the build it finds here, usually the last one
       - name: Cache compiled code
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/blood
           key: blood-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml') }}-${{ hashFiles('site/app/**', 'pnpm-lock.yaml') }}
