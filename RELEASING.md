@@ -25,7 +25,7 @@ The tag and the title of a GitHub release are both `<package>@<version>`, such a
 
 - **A test fails.** Nothing is released. Fix it on `main` and run the workflow again.
 - **Publishing or the GitHub release fails.** Use "Re-run failed jobs", which keeps the version. "Re-run all jobs" works the version out again.
-- **A release is bad.** Neither npm nor GitHub lets a published version change. Release a fixed one, and warn about the bad one with `npm deprecate "<package>@<version>" "<reason>"`.
+- **A release is bad.** Neither npm nor GitHub lets a published version change. Release a fixed one, and warn about the bad one with `vp pm deprecate "<package>@<version>" "<reason>"`.
 
 ## How npm trusts the workflow
 

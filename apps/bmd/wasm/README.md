@@ -4,13 +4,13 @@ The WebAssembly build of [`pkg/bmd`](../../../pkg/bmd), and what the npm package
 
 ## Build it
 
-This needs `wasm-ld`, and the tools that `mise install` brings: Blood, Node.js, and pnpm. In `apps/bmd`:
+This needs `wasm-ld`, and the tools that `mise install` brings: Blood, Node.js, pnpm, and Vite+. In `apps/bmd`:
 
 ```sh
-pnpm install
-pnpm run build    # writes wasm/bmd.wasm and LICENSE
-pnpm test         # runs it, and checks the types
-npm pack         # builds it, and packs what a release holds
+vp install
+vpr build     # writes wasm/bmd.wasm and LICENSE
+vpr test      # runs it, and checks the types
+vp pm pack    # builds it, and packs what a release holds
 ```
 
 [RELEASING.md](../../../RELEASING.md) says how to release a version.

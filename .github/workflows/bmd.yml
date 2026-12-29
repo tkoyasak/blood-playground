@@ -32,11 +32,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Blood, Node, and pnpm, from mise.toml. A release is built without caches, so that nothing an earlier
+      # Blood, Node, pnpm, and Vite+, from mise.toml. A release is built without caches, so that nothing an earlier
       # run left gets into it
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          install_args: blood node pnpm
+          install_args: blood node pnpm vp
           cache: ${{ github.event_name != 'workflow_dispatch' }}
 
       - run: blood check
@@ -44,27 +44,26 @@ jobs:
       - run: blood test
 
       # The version is the date in Japan and which release of that day it is, such as 0.20261229.2. npm lists
-      # unpublished versions in `time` too, and those can't be used again. npm 12 puts the object in an array
+      # unpublished versions in `time` too, and those can't be used again. npm itself puts the object in an array
       - name: Set the version
         id: version
         if: github.event_name == 'workflow_dispatch'
         working-directory: apps/bmd
         run: |
           day="0.$(TZ=Asia/Tokyo date +%Y%m%d)."
-          times="$(npm view @tkoyasak/bmd time --json --prefer-online)"
+          times="$(vp pm view @tkoyasak/bmd time --json)"
           last="$(jq --arg day "$day" '[[.] | flatten | add | keys[] | select(startswith($day)) | ltrimstr($day) | tonumber] | max // 0' <<< "$times")"
           version="$day$((last + 1))"
-          npm version "$version" --no-git-tag-version
+          vp pm version "$version" -- --no-git-tag-version
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Build and test the package
         working-directory: apps/bmd
         run: |
-          pnpm install --frozen-lockfile --filter @tkoyasak/bmd
-          pnpm run build
-          pnpm test
-          npm pack --ignore-scripts
-          mv tkoyasak-bmd-*.tgz bmd.tgz
+          vp install --frozen-lockfile --filter @tkoyasak/bmd
+          vpr build
+          vpr test
+          vp pm pack --out bmd.tgz -- --ignore-scripts
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -91,6 +90,7 @@ jobs:
         with:
           name: bmd
 
+      # npm itself, so that this job installs nothing else, and because trusted publishing is known to work with it
       - run: npm publish ./bmd.tgz --access public
 
   # Apart from the build, so that only this job can write to the repository
