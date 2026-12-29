@@ -15,5 +15,5 @@ node_modules/
 /apps/bmd/LICENSE
 
 # What `vp pack` makes from apps/bmd/wasm/bmd.ts
-/apps/bmd/wasm/bmd.mjs
-/apps/bmd/wasm/bmd.d.mts
+/apps/bmd/wasm/bmd.js
+/apps/bmd/wasm/bmd.d.ts

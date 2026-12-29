@@ -19,16 +19,16 @@
     "directory": "apps/bmd"
   },
   "files": [
-    "wasm/bmd.mjs",
-    "wasm/bmd.d.mts",
+    "wasm/bmd.js",
+    "wasm/bmd.d.ts",
     "wasm/bmd.wasm"
   ],
   "type": "module",
   "sideEffects": false,
   "exports": {
     "./wasm": {
-      "types": "./wasm/bmd.d.mts",
-      "default": "./wasm/bmd.mjs"
+      "types": "./wasm/bmd.d.ts",
+      "default": "./wasm/bmd.js"
     },
     "./wasm/bmd.wasm": "./wasm/bmd.wasm",
     "./package.json": "./package.json"

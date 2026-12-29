@@ -120,8 +120,11 @@ test("memory is given back, after errors too", async () => {
 });
 
 test("the types list the options that the formatter knows", async () => {
+  // The file that package.json gives to TypeScript. `vp check` would take bmd.ts if it weren't there
+  const { exports } = JSON.parse(readFileSync(file("../../package.json"), "utf8"));
+  const declarations = file(`../../${exports["./wasm"].types}`);
   const types: Record<string, string[]> = {};
-  for (const [, name, values] of readFileSync(file("../bmd.d.mts"), "utf8").matchAll(
+  for (const [, name, values] of readFileSync(declarations, "utf8").matchAll(
     /^ {2}(\w+)\?: (.*);$/gm,
   )) {
     types[name] = [...values.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
