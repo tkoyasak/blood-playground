@@ -7,9 +7,17 @@ allowBuilds:
   esbuild: true
   workerd: true
 
-# Vite+ takes the place of Vite wherever a package asks for it
+# Every version is here, exact, and the packages refer to it as "catalog:"
 catalog:
+  "@types/node": 24.19.5
+  artery-workers: 0.3.0
+  binaryen: 134.0.0
+  cf: 1.4.0
+  typescript: 7.1.2
   vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
   vite-plus: 1.12.0
+  wrangler: 4.177.0
+
+# Vite+ takes the place of Vite wherever a package asks for it
 overrides:
   vite@*: "catalog:"

@@ -6,9 +6,27 @@ settings:
 
 catalogs:
   default:
+    '@types/node':
+      specifier: 24.19.5
+      version: 24.19.5
+    artery-workers:
+      specifier: 0.3.0
+      version: 0.3.0
+    binaryen:
+      specifier: 134.0.0
+      version: 134.0.0
+    cf:
+      specifier: 1.4.0
+      version: 1.4.0
+    typescript:
+      specifier: 7.1.2
+      version: 7.1.2
     vite-plus:
       specifier: 1.12.0
       version: 1.12.0
+    wrangler:
+      specifier: 4.177.0
+      version: 4.177.0
 
 overrides:
   vite@*: npm:@voidzero-dev/vite-plus-core@8.4.5000
@@ -24,25 +42,25 @@ importers:
   apps/bmd:
     devDependencies:
       '@types/node':
-        specifier: ^24.0.0
+        specifier: 'catalog:'
         version: 24.19.5
       binaryen:
-        specifier: ^134.0.0
+        specifier: 'catalog:'
         version: 134.0.0
       typescript:
-        specifier: ^7.1.2
+        specifier: 'catalog:'
         version: 7.1.2
 
   site:
     devDependencies:
       artery-workers:
-        specifier: ^0.3.0
+        specifier: 'catalog:'
         version: 0.3.0
       cf:
-        specifier: ^1.2.0
+        specifier: 'catalog:'
         version: 1.4.0(@types/node@26.6.12)
       wrangler:
-        specifier: ^4.177.0
+        specifier: 'catalog:'
         version: 4.177.0(@types/node@26.6.12)(vitest@5.1.2)
 
 packages:
