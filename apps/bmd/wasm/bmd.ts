@@ -1,4 +1,4 @@
-// `vp pack` makes bmd.mjs and bmd.d.mts from this. The options are those of pkg/bmd/markdown/options.blood.
+// `vp pack` makes bmd.js and bmd.d.ts from this. The options are those of pkg/bmd/markdown/options.blood.
 
 /** How to format. Each option starts from what `preset` picks. */
 export interface Options {
