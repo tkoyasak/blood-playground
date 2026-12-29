@@ -1,0 +1,8 @@
+packages:
+  - "apps/*"
+  - "site"
+
+# Packages that may run a script when they are installed
+allowBuilds:
+  esbuild: true
+  workerd: true

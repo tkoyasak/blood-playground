@@ -50,7 +50,7 @@ The site is <https://blood.tkoyasak.workers.dev/>, an Artery app (a Cloudflare W
 
 ## Checks
 
-- In `site/`, `npx artery test` and `npx artery build` pass. These need Node 24. If it isn't installed, run `npm install node@24` in a folder outside the repository, and put its `node_modules/node/bin` first in `PATH`. `npx artery dev` serves the site at <http://localhost:8787>.
+- In `site/`, `pnpm exec artery test` and `pnpm exec artery build` pass. Blood, Node, and pnpm come from `mise.toml`: run `mise install`, and `pnpm install`, first. `pnpm exec artery dev` serves the site at <http://localhost:8787>.
 - Open the page at 390, 600, and 1280 pixels wide, in light and in dark mode.
 - `document.documentElement.scrollWidth` equals the window's width, there are no script errors, and the controls work.
 - Google Fonts may be out of reach where you work. Weights then look different from the real page, so look again once it is live.
@@ -64,9 +64,9 @@ The site is <https://blood.tkoyasak.workers.dev/>, an Artery app (a Cloudflare W
 
 ## After moving to a new version of Blood
 
-1. Read `share/migrations/UPGRADE.md` in the new toolchain. Run `blood check`, `blood test`, and `blood lint` at the root, and `npx artery test` and `npx artery build` in `site/`.
-2. Check that the output of `bmd` hasn't changed. Measure its speed with both versions in one session, and the size of the WebAssembly module (`npm run build` in `apps/bmd`). Run `npm test` there too.
-3. Change the version everywhere it is written: the root `README.md`, `site.BLOOD` in `site/app/site.blood` (the pages show it), `BLOOD_VERSION` in `.github/workflows/site.yml` and `.github/workflows/bmd.yml`, and `site/README.md`.
+1. Read `share/migrations/UPGRADE.md` in the new toolchain. Run `blood check`, `blood test`, and `blood lint` at the root, and `pnpm exec artery test` and `pnpm exec artery build` in `site/`.
+2. Check that the output of `bmd` hasn't changed. Measure its speed with both versions in one session, and the size of the WebAssembly module (`pnpm run build` in `apps/bmd`). Run `pnpm test` there too.
+3. Change the version everywhere it is written: the root `README.md`, `site.BLOOD` in `site/app/site.blood` (the pages show it), `mise.toml` (the workflows use it too), and `site/README.md`.
 4. Where the new version changed a result, update the size in `apps/bmd/README.md`, and add the result to `pkg/bmd/PERFORMANCE.md` and the page about it. Keep the old numbers, with the version they were measured with.
 
 ## Publish

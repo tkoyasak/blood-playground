@@ -5,7 +5,7 @@ name: bmd
 on:
   push:
     branches: [main]
-    paths: ["pkg/bmd/**", "apps/**", "workspace.blood", ".github/workflows/bmd.yml"]
+    paths: ["pkg/bmd/**", "apps/**", "workspace.blood", "mise.toml", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".github/workflows/bmd.yml"]
   workflow_dispatch:
 
 permissions:
@@ -20,32 +20,14 @@ jobs:
     timeout-minutes: 20
     outputs:
       version: ${{ steps.version.outputs.version }}
-    env:
-      BLOOD_VERSION: "0.0.25"
     steps:
       - uses: actions/checkout@v7
 
-      # A release is built without caches, so that nothing an earlier run left gets into it
-      - uses: actions/setup-node@v7
+      # Blood, Node, and pnpm, from mise.toml. A release is built without caches, so that nothing an earlier
+      # run left gets into it
+      - uses: jdx/mise-action@v5
         with:
-          node-version: 24
-          package-manager-cache: false
-
-      - name: Cache Blood
-        id: blood
-        if: github.event_name != 'workflow_dispatch'
-        uses: actions/cache@v6
-        with:
-          path: ~/.blood
-          key: blood-${{ runner.os }}-${{ runner.arch }}-${{ env.BLOOD_VERSION }}
-
-      - name: Install Blood
-        if: steps.blood.outputs.cache-hit != 'true'
-        run: |
-          curl -fsSL --retry 5 --retry-all-errors "https://github.com/anomalyco/blood/raw/v$BLOOD_VERSION/tools/install/install.sh" -o "$RUNNER_TEMP/install-blood.sh"
-          sh "$RUNNER_TEMP/install-blood.sh" --version "$BLOOD_VERSION"
-
-      - run: echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          cache: ${{ github.event_name != 'workflow_dispatch' }}
 
       - run: blood check
 
@@ -68,9 +50,9 @@ jobs:
       - name: Build and test the package
         working-directory: apps/bmd
         run: |
-          npm ci --no-audit --no-fund
-          npm run build
-          npm test
+          pnpm install --frozen-lockfile --filter @tkoyasak/bmd
+          pnpm run build
+          pnpm test
           npm pack --ignore-scripts
           mv tkoyasak-bmd-*.tgz bmd.tgz
 
