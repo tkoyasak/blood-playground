@@ -1,24 +1,24 @@
 {
-	"name": "blood-playground-site",
-	"private": true,
-	"type": "module",
-	"scripts": {
-		"dev": "artery dev",
-		"build": "artery build",
-		"test": "artery test",
-		"deploy": "artery deploy"
-	},
-	"artery": {
-		"package": "site",
-		"app": "site.App",
-		"layer": "site.App.Live"
-	},
-	"engines": {
-		"node": ">=24"
-	},
-	"devDependencies": {
-		"artery-workers": "^0.3.0",
-		"cf": "^1.2.0",
-		"wrangler": "^4.177.0"
-	}
+  "name": "blood-playground-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "artery dev",
+    "build": "artery build",
+    "test": "artery test",
+    "deploy": "artery deploy"
+  },
+  "devDependencies": {
+    "artery-workers": "^0.3.0",
+    "cf": "^1.2.0",
+    "wrangler": "^4.177.0"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "artery": {
+    "package": "site",
+    "app": "site.App",
+    "layer": "site.App.Live"
+  }
 }
