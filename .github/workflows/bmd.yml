@@ -122,5 +122,5 @@ jobs:
         run: |
           tag="bmd-v$VERSION"
           printf 'Install @tkoyasak/bmd with npm:\n\n```sh\nnpm install @tkoyasak/bmd@%s\n```\n' "$VERSION" > notes.md
-          gh release create "$tag" bmd.tgz --target "$GITHUB_SHA" --title "@tkoyasak/bmd $VERSION" --notes-file notes.md
+          gh release create "$tag" bmd.tgz --target "$GITHUB_SHA" --title "@tkoyasak/bmd@$VERSION" --notes-file notes.md
           { echo "Released [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag)."; echo; cat notes.md; } >> "$GITHUB_STEP_SUMMARY"
