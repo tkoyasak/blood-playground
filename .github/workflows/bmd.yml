@@ -1,5 +1,5 @@
 # Builds and tests bmd and its npm package, @tkoyasak/bmd. Run by hand on main, with the "Run workflow" button,
-# it also releases the package on npm and GitHub. See apps/bmd/RELEASING.md.
+# it also releases the package on npm and GitHub. See RELEASING.md.
 name: bmd
 
 on:
