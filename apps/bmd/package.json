@@ -35,13 +35,14 @@
   },
   "scripts": {
     "build": "node wasm/build.mjs",
-    "test": "node --test wasm/test/*.test.mjs && tsc -p wasm/test && tsc -p wasm/test --lib es2022,dom",
+    "test": "vp test && tsc -p wasm/test && tsc -p wasm/test --lib es2022,dom",
     "prepack": "node wasm/build.mjs"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "binaryen": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
   },
   "engines": {
     "node": ">=24"
