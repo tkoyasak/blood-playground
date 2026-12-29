@@ -2,17 +2,17 @@
 import { readFile } from "node:fs/promises";
 import init, { format, load, type Format, type Options } from "@tkoyasak/bmd/wasm";
 
-const done: void = await init();
+export const done: void = await init();
 await init(new URL("https://example.com/bmd.wasm"));
 await init(fetch("https://example.com/bmd.wasm"));
 await init(readFile("bmd.wasm"));
 
 const options: Options = { preset: "preserve", wrap: "always", width: 60 };
-const text: string = format("a", options);
+export const text: string = format("a", options);
 format("a");
 format("a", "wrap=always width=60");
 const own: Format = await load(new Uint8Array());
-const other: string = own("a", { fence: "tilde" });
+export const other: string = own("a", { fence: "tilde" });
 
 // @ts-expect-error: not a value of wrap
 format("a", { wrap: "allways" });
