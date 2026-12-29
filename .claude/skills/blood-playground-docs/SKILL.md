@@ -12,7 +12,7 @@ There are two kinds, in different languages and places.
 | Pages that explain something with figures                 | Japanese only | `site/app/<page>.blood`      |
 | README, PERFORMANCE.md, other Markdown, and code comments | English only  | In the package they describe |
 
-The site is <https://blood.tkoyasak.workers.dev/>, an Artery app (a Cloudflare Worker written in Blood) in `site/`. **Anything under `site/` that reaches `main` is deployed and public.** Read `site/README.md` first, and <https://artery.blood.gives/guide> for templates and routes. If the user has not asked for it to be published, ask before pushing.
+The site is <https://blood.tkoyasak.workers.dev/>, an Artery app (a Cloudflare Worker written in Blood) in `site/`. **Anything under `site/` that reaches `main` is deployed and public.** A change to `mise.toml` or the pnpm files at the root deploys the site too. Read `site/README.md` first, and <https://artery.blood.gives/guide> for templates and routes. If the user has not asked for it to be published, ask before pushing.
 
 ## Add an illustrated page
 
@@ -61,17 +61,26 @@ The site is <https://blood.tkoyasak.workers.dev/>, an Artery app (a Cloudflare W
 - Record every optimization in the package's `PERFORMANCE.md`: what was done, why, the measurements, and what didn't help.
 - When code or ideas come from another project, credit it in the README and add its notice to the package's `LICENSE`. Say whether code or only ideas were taken.
 - If Blood code changed as well, run `blood check` and `blood test`.
+- The pre-commit hook runs `vp check --fix` on Markdown too. Both formatters agree on the files here. If they ever don't, find out why before committing.
+
+## After changing how `bmd` is built
+
+This covers the options in `apps/bmd/wasm/build.mjs` and the versions of the tools it uses.
+
+1. Run `vpr build` and then `vpr test` in `apps/bmd`. The tests use the `bmd.wasm` that is there, so an old one can pass.
+2. Keep the module from before the change. Compare the output of both on many files and option sets, and measure their speed in one session.
+3. Update the size, plain and with gzip, in `apps/bmd/README.md`. Add the result to `pkg/bmd/PERFORMANCE.md`, and to the page about it if it changes what the page says. A KB is 1,024 bytes.
 
 ## After moving to a new version of Blood
 
 1. Read `share/migrations/UPGRADE.md` in the new toolchain. Run `blood check`, `blood test`, and `blood lint` at the root, and `vpx artery test` and `vpx artery build` in `site/`.
-2. Check that the output of `bmd` hasn't changed. Measure its speed with both versions in one session, and the size of the WebAssembly module (`vpr build` in `apps/bmd`). Run `vpr test` there too.
+2. Check that the output of `bmd` hasn't changed. Measure its speed with both versions in one session, and the size of the WebAssembly module (`vpr build` in `apps/bmd`). Run `vpr test` there after the build.
 3. Change the version everywhere it is written: the root `README.md`, `site.BLOOD` in `site/app/site.blood` (the pages show it), `mise.toml` (the workflows use it too), and `site/README.md`.
 4. Where the new version changed a result, update the size in `apps/bmd/README.md`, and add the result to `pkg/bmd/PERFORMANCE.md` and the page about it. Keep the old numbers, with the version they were measured with.
 
 ## Publish
 
 1. Commit with a short message in English. GitHub Actions runs only on pushes to `main`, so run the checks above yourself first. To have it test and build a branch without deploying, start the workflow by hand on that branch.
-2. Push to `main`. The Site workflow deploys it, with the Cloudflare secrets of the Production environment. Wait for that run to pass (`gh run watch`). It runs only when `site/` or the workflow itself has changed.
+2. Push to `main`. The Site workflow deploys it, with the Cloudflare secrets of the Production environment. Wait for that run to pass (`gh run watch`). It runs only when `site/`, `mise.toml`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, or the workflow itself has changed.
 3. Open the live page, with `?t=<number>` after the address to get past the cache. Look at the font weights and the layout, and follow the links to and from the list. Fix and push again if something is off.
 4. Report the public address, and mention that a page opened earlier may show its old version for about five minutes.
