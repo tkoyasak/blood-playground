@@ -1,6 +1,6 @@
 # @tkoyasak/bmd
 
-A Markdown formatter in [Prettier](https://prettier.io/)'s style, as a WebAssembly module of about 209 KB (94 KB with gzip). It has no dependencies, comes with types for TypeScript, and runs in Node.js 24 or newer, browsers, and Cloudflare Workers.
+A Markdown formatter in [Prettier](https://prettier.io/)'s style, as a WebAssembly module of about 207 KB (93 KB with gzip). It has no dependencies, comes with types for TypeScript, and runs in Node.js 24 or newer, browsers, and Cloudflare Workers.
 
 ```sh
 npm install @tkoyasak/bmd

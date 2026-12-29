@@ -111,6 +111,8 @@ Blood 0.0.25 changed little: the module is 219 KB, and the command line is as fa
 
 Building the module with `--lto full`, as the command line already was, made it 209 KB, from 219 KB (94 KB from 96 KB with gzip), and faster too. Formatting 3.9 MB of Markdown in Node.js 24 took 76 ms rather than 90 ms, the medians of 40 runs each, taken in turn in one session with Blood 0.0.25. That is the time inside `format` of the npm package, on the same kind of 4-core Xeon. The output was the same on 560 real files under five sets of options, and on about 535,000 random inputs. `--lto thin` gave the same size as no LTO.
 
+Blood 0.0.26 made it 207 KB, from 209 KB (93 KB from 94 KB with gzip), with no change to the code. The speed stayed the same: the medians of 40 runs each, taken in turn in one session, were 81 ms with both versions for 4.0 MB inside `format` in Node.js 24, and 179 ms with 0.0.25 and 182 ms with 0.0.26 for the whole command line on 12.0 MB. The fastest runs were 165 ms and 164 ms. That was on a 4-core Xeon again, but in another session and with other text, so the times can't be compared with those above. The output was the same on 757 real files under five sets of options, and on about 648,000 random inputs.
+
 The module is still built for size, with `--opt z`. `--opt 3`, with `-O3` for `wasm-opt`, was faster but much larger: 29 ms and 313 KB, against 38 ms and 219 KB, both without `--lto full`. Those are medians of 15 runs on 1.7 MB, in another session.
 
 `wasm-opt` is told which WebAssembly features it may use. With all of them the module was 81 bytes smaller, but engines without WasmGC, such as Node.js 20, refused it.

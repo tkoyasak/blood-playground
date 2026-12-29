@@ -3,7 +3,7 @@
 namespace site
 
 /// The version of Blood that everything here is checked with, as the pages name it.
-pub const site.BLOOD: str = "0.0.25"
+pub const site.BLOOD: str = "0.0.26"
 
 /// Every page. `sheet` is the page's own stylesheet, after the shared one.
 @derive(artery.Template)
