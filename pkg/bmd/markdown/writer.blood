@@ -36,13 +36,18 @@ pub fn format_with(source: str, options: Options) -> str needs { Embed } {
         i += 1
     }
     w.flush(d, s, s.len)
-    let out = std.mem.take(mut w.out)
+    finish(std.mem.take(mut w.out))
+}
+
+/// The output as text, ending in one line break unless it is empty.
+priv fn finish(move out: Vec<u8>) -> str {
     let end = out.len()
     while end > 0 && (out[end - 1] == '\n' || out[end - 1] == ' ') { end -= 1 }
     out.truncate(end)
     if end > 0 { out.push('\n') }
-    // The source is UTF-8, and is only cut between characters.
-    out.into_str() ?? ""
+    // The source is UTF-8, and is only cut between characters. If a bug ever cuts inside one, only that
+    // character is lost, not the whole document.
+    out.into_str_lossy()
 }
 
 @derive(Copy, Eq)
