@@ -44,7 +44,7 @@ jobs:
       - run: blood test
 
       # The version is the date in Japan and which release of that day it is, such as 0.20261229.2. npm lists
-      # unpublished versions in `time` too, and those can't be used again. npm itself puts the object in an array
+      # unpublished versions in `time` too, and those can't be used again. The filter takes npm 12's form too, an array
       - name: Set the version
         id: version
         if: github.event_name == 'workflow_dispatch'
