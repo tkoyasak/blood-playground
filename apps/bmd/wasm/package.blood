@@ -1,0 +1,11 @@
+/// `bmd-wasm`: the Markdown formatter as a WebAssembly module, with a JavaScript loader and types. The npm
+/// package @tkoyasak/bmd, in the folder above, has it as @tkoyasak/bmd/wasm.
+Package {
+    name: "bmd-wasm"
+    version: "0.1.0"
+    src: "."
+    entry: "bmd_wasm.bmd_format"
+    deps: [Dep { name: "bmd", caps: [] }]
+    caps: []
+    ffi: Ffi { symbols: ["bmd_*"] }
+}

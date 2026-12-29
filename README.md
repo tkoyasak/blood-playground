@@ -5,8 +5,8 @@ Things written in [Blood](https://github.com/anomalyco/blood), checked with Bloo
 | Path                             | What it is                                                                                             |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | [`pkg/bmd`](pkg/bmd)             | A Markdown formatter that began as an unofficial port of [lukeed/tidy](https://github.com/lukeed/tidy) |
-| [`apps/bmd-cli`](apps/bmd-cli)   | Its command line                                                                                       |
-| [`apps/bmd-wasm`](apps/bmd-wasm) | Its WebAssembly build, an npm package with types                                                       |
+| [`apps/bmd/cli`](apps/bmd/cli)   | Its command line                                                                                       |
+| [`apps/bmd/wasm`](apps/bmd/wasm) | Its WebAssembly build, in the npm package [`@tkoyasak/bmd`](apps/bmd)                                  |
 
 Pages that explain them with figures, in Japanese, are at <https://blood.tkoyasak.workers.dev/>. The site is written in Blood too: see [`site`](site).
 
@@ -17,6 +17,6 @@ blood check
 blood test
 ```
 
-Libraries go in `pkg/` and the programs that use them in `apps/`. Any folder there with a `package.blood` joins the workspace, with no change to `workspace.blood`.
+Libraries go in `pkg/` and the programs that use them in `apps/`. Any folder there, or in `apps/bmd/`, with a `package.blood` joins the workspace, with no change to `workspace.blood`.
 
 The site in `site/` is a workspace of its own, with its own commands. A push to `main` that changes it deploys it to Cloudflare Workers.

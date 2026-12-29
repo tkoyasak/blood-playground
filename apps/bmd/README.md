@@ -1,21 +1,15 @@
-# bmd-wasm
+# @tkoyasak/bmd
 
 A Markdown formatter in Prettier's style, as a WebAssembly module with types for TypeScript. It is [bmd](https://github.com/tkoyasak/blood-playground/tree/main/pkg/bmd), written in [Blood](https://github.com/anomalyco/blood), which began as an unofficial port of the Markdown formatter in [lukeed/tidy](https://github.com/lukeed/tidy).
 
-It is an npm package that is on GitHub's [releases](https://github.com/tkoyasak/blood-playground/releases), not on npmjs.com. Each release is named by its date and commit, and its notes have the command to install it:
-
 ```sh
-npm install https://github.com/tkoyasak/blood-playground/releases/download/<release>/bmd-wasm.tgz
+npm install @tkoyasak/bmd
 ```
 
-npm 12 refuses packages from an address unless the project allows it, with this line in its `.npmrc`. pnpm and older versions of npm don't need it.
-
-```ini
-allow-remote=root
-```
+Versions are the date of the release in Japan and a build number, such as `0.20261229.42`. A range such as `^0.20261229.42` stays on that day, so update with `npm install @tkoyasak/bmd@latest`.
 
 ```ts
-import init, { format } from "bmd-wasm";
+import init, { format } from "@tkoyasak/bmd/wasm";
 
 await init();
 format("* a\n* b\n"); // "- a\n- b\n"
@@ -31,8 +25,8 @@ It has been tried in Node.js 22 and 24, in Chrome, with Vite and webpack, and in
 Workers get the module at build time, so hand it to `init`:
 
 ```ts
-import init, { format } from "bmd-wasm";
-import wasm from "bmd-wasm/bmd.wasm";
+import init, { format } from "@tkoyasak/bmd/wasm";
+import wasm from "@tkoyasak/bmd/wasm/bmd.wasm";
 
 await init(wasm);
 ```
@@ -40,20 +34,20 @@ await init(wasm);
 `init` also takes a `URL`, a `Response` or a promise of one, a `Blob`, and the bytes. `load` takes the same and returns a `format` of its own:
 
 ```ts
-import { load } from "bmd-wasm";
+import { load } from "@tkoyasak/bmd/wasm";
 
 const format = await load(fetch("https://example.com/bmd.wasm"));
 ```
 
 ## Build it
 
-This needs [Blood](https://github.com/anomalyco/blood), `wasm-ld`, and Node.js 22 or newer. In `apps/bmd-wasm`:
+This needs [Blood](https://github.com/anomalyco/blood), `wasm-ld`, and Node.js 22 or newer. In `apps/bmd`:
 
 ```sh
 npm install
-npm run build    # writes bmd.wasm and LICENSE
+npm run build    # writes wasm/bmd.wasm and LICENSE
 npm test         # runs it, and checks the types
 npm pack         # builds it, and packs what a release holds
 ```
 
-[RELEASING.md](https://github.com/tkoyasak/blood-playground/blob/main/apps/bmd-wasm/RELEASING.md) says how to release a version.
+[RELEASING.md](https://github.com/tkoyasak/blood-playground/blob/main/apps/bmd/RELEASING.md) says how to release a version.

@@ -1,6 +1,6 @@
 # bmd-cli
 
-The command line of [`pkg/bmd`](../../pkg/bmd). Run these at the root of the repository:
+The command line of [`pkg/bmd`](../../../pkg/bmd). Run these at the root of the repository:
 
 ```sh
 mkdir -p bin
