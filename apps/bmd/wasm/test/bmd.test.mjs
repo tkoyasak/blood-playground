@@ -1,7 +1,6 @@
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { test } from "node:test";
 import init, { format, load } from "@tkoyasak/bmd/wasm";
+import { expect, test } from "vite-plus/test";
 
 const file = (path) => new URL(path, import.meta.url);
 const wasm = readFileSync(file("../bmd.wasm"));
@@ -28,13 +27,15 @@ aa bb cc dd
 `;
 
 test("format needs init, which can be tried again and then loads once", async () => {
-  assert.throws(() => format("a"), /call init\(\)/);
-  await assert.rejects(init(new Response("", { status: 404 })), /could not load the module: 404/);
+  expect(() => format("a")).toThrow(/call init\(\)/);
+  await expect(init(new Response("", { status: 404 }))).rejects.toThrow(
+    /could not load the module: 404/,
+  );
   const ready = init();
-  assert.equal(init(), ready);
-  assert.equal(await ready, undefined);
-  assert.equal(format("* a\n* b 日本語\n"), "- a\n- b 日本語\n");
-  assert.equal(format(""), "");
+  expect(init()).toBe(ready);
+  expect(await ready).toBe(undefined);
+  expect(format("* a\n* b 日本語\n")).toBe("- a\n- b 日本語\n");
+  expect(format("")).toBe("");
 });
 
 test("the module can come from anywhere", async () => {
@@ -49,21 +50,20 @@ test("the module can come from anywhere", async () => {
     module: new WebAssembly.Module(wasm),
   };
   for (const [name, source] of Object.entries(sources))
-    assert.equal((await load(source))("* a\n"), "- a\n", name);
+    expect((await load(source))("* a\n"), name).toBe("- a\n");
 });
 
 test("options can be an object or a string", async () => {
   await init();
-  assert.equal(format("a b c d", { wrap: "always", width: 3 }), "a b\nc d\n");
-  assert.equal(format("a b c d", "wrap=always width=3"), "a b\nc d\n");
-  assert.equal(format("a b c d", "  wrap=always  width=3 "), "a b\nc d\n");
-  assert.equal(format(sample, { wrap: undefined }), format(sample));
+  expect(format("a b c d", { wrap: "always", width: 3 })).toBe("a b\nc d\n");
+  expect(format("a b c d", "wrap=always width=3")).toBe("a b\nc d\n");
+  expect(format("a b c d", "  wrap=always  width=3 ")).toBe("a b\nc d\n");
+  expect(format(sample, { wrap: undefined })).toBe(format(sample));
   // The preset comes first, wherever it is written
-  assert.equal(
-    format(sample, { bullet: "plus", preset: "preserve" }),
+  expect(format(sample, { bullet: "plus", preset: "preserve" })).toBe(
     format(sample, "preset=preserve bullet=plus"),
   );
-  assert.notEqual(format(sample, { ignore: "mine" }), format(sample));
+  expect(format(sample, { ignore: "mine" })).not.toBe(format(sample));
   for (const bad of [
     { wrap: "zzz" },
     { nope: 1 },
@@ -78,13 +78,13 @@ test("options can be an object or a string", async () => {
     "wrap=always,width=3",
     "wrap=always\nwidth=3",
   ]) {
-    assert.throws(() => format("a", bad), /^Error: bmd: bad options/, JSON.stringify(bad));
+    expect(() => format("a", bad), JSON.stringify(bad)).toThrow(/^bmd: bad options/);
   }
 });
 
 test("a byte order mark stays", async () => {
   await init();
-  assert.equal(format("\ufeff# a"), "\ufeff# a\n");
+  expect(format("\ufeff# a")).toBe("\ufeff# a\n");
 });
 
 test("a result can be much larger than its source", async () => {
@@ -94,9 +94,9 @@ test("a result can be much larger than its source", async () => {
   const wide = "y".repeat(200);
   const result = format(`|a|\n|-|\n${"|x|\n".repeat(rows)}|${wide}|\n`);
   const lines = result.trimEnd().split("\n");
-  assert.equal(lines.length, rows + 3);
-  assert.equal(lines[2], `| x${" ".repeat(wide.length)}|`);
-  assert.equal(lines.at(-1), `| ${wide} |`);
+  expect(lines.length).toBe(rows + 3);
+  expect(lines[2]).toBe(`| x${" ".repeat(wide.length)}|`);
+  expect(lines.at(-1)).toBe(`| ${wide} |`);
 });
 
 test("memory is given back, after errors too", async () => {
@@ -109,12 +109,12 @@ test("memory is given back, after errors too", async () => {
   const text = sample.repeat(100);
   const use = () => {
     own(text);
-    assert.throws(() => own(text, "nope=1"));
+    expect(() => own(text, "nope=1")).toThrow(/^bmd: bad options/);
   };
   for (let i = 0; i < 5; i++) use();
   const size = memory.buffer.byteLength;
   for (let i = 0; i < 500; i++) use();
-  assert.equal(memory.buffer.byteLength, size);
+  expect(memory.buffer.byteLength).toBe(size);
 });
 
 test("the types list the options that the formatter knows", async () => {
@@ -132,8 +132,8 @@ test("the types list the options that the formatter knows", async () => {
     else known[name].push(value);
   }
   for (const values of Object.values(known)) values.sort();
-  assert.ok(Object.keys(known).length >= 11);
-  assert.deepEqual(types, known);
+  expect(Object.keys(known).length).toBeGreaterThanOrEqual(11);
+  expect(types).toStrictEqual(known);
   await init();
   for (const [option, values] of Object.entries(types))
     for (const value of values) format(sample, { [option]: value });
