@@ -50,7 +50,7 @@ The site is <https://blood.tkoyasak.workers.dev/>, an Artery app (a Cloudflare W
 
 ## Checks
 
-- In `site/`, `vpx artery test` and `vpx artery build` pass. Blood, Node, pnpm, and Vite+ come from `mise.toml`: run `mise install`, and `vp install`, first. `vpx artery dev` serves the site at <http://localhost:8787>.
+- In `site/`, `vpx artery test` and `vpx artery build` pass. Blood, Node, pnpm, and Vite+ come from `mise.toml`: run `mise install`, and `vp install`, first. `vpx artery dev` serves the site at <http://localhost:5173>.
 - Open the page at 390, 600, and 1280 pixels wide, in light and in dark mode.
 - `document.documentElement.scrollWidth` equals the window's width, there are no script errors, and the controls work.
 - Google Fonts may be out of reach where you work. Weights then look different from the real page, so look again once it is live.
