@@ -75,14 +75,14 @@ jobs:
           path: apps/bmd/bmd.tgz
           if-no-files-found: error
 
-  # Only for the first publish: npm can't trust this file until the package exists. This stages the package
-  # with a token that can't publish, and a maintainer approves it on npmjs.com. Revert it after that
+  # npm trusts this file by its name, so there is no token. Only this job can ask npm for access
   publish:
     needs: build
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      id-token: write
     steps:
       - uses: actions/setup-node@v7
         with:
@@ -94,14 +94,11 @@ jobs:
         with:
           name: bmd
 
-      - run: npx --yes npm@12 stage publish ./bmd.tgz --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: npm publish ./bmd.tgz --access public
 
   # Apart from the build, so that only this job can write to the repository
   release:
     needs: [build, publish]
-    if: ${{ false }} # Staged isn't released yet
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
