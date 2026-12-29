@@ -20,3 +20,5 @@ blood test
 Libraries go in `pkg/` and the programs that use them in `apps/`. Any folder there, or in `apps/bmd/`, with a `package.blood` joins the workspace, with no change to `workspace.blood`.
 
 The site in `site/` is a workspace of its own, with its own commands. A push to `main` that changes it deploys it to Cloudflare Workers.
+
+[RELEASING.md](RELEASING.md) says how packages are released.

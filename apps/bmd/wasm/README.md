@@ -13,4 +13,4 @@ npm test         # runs it, and checks the types
 npm pack         # builds it, and packs what a release holds
 ```
 
-[RELEASING.md](../RELEASING.md) says how to release a version.
+[RELEASING.md](../../../RELEASING.md) says how to release a version.
