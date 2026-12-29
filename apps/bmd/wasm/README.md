@@ -8,7 +8,7 @@ This needs `wasm-ld`, and the tools that `mise install` brings: Blood, Node.js, 
 
 ```sh
 vp install
-vpr build     # writes wasm/bmd.wasm and LICENSE
+vpr build     # writes bmd.mjs, bmd.d.mts, and bmd.wasm in wasm/, and LICENSE
 vpr test      # runs it, and checks the types
 vp pm pack    # builds it, and packs what a release holds
 ```

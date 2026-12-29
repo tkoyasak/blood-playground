@@ -34,9 +34,9 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "node wasm/build.mjs",
-    "test": "vp test && tsc -p wasm/test && tsc -p wasm/test --lib es2022,dom",
-    "prepack": "node wasm/build.mjs"
+    "build": "vp pack && node wasm/build.ts",
+    "test": "vp test && vp check --no-fmt --no-lint",
+    "prepack": "vp pack && node wasm/build.ts"
   },
   "devDependencies": {
     "@types/node": "catalog:",

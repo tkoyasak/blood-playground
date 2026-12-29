@@ -1,4 +1,5 @@
-// Checked by tsc, never run: what the types allow, and what they refuse.
+// Checked by `vp check`, never run: what the types allow, and what they refuse. The link in ../dom has this
+// checked again with the types of the DOM.
 import { readFile } from "node:fs/promises";
 import init, { format, load, type Format, type Options } from "@tkoyasak/bmd/wasm";
 
@@ -23,4 +24,4 @@ format("a", { width: "60" });
 // @ts-expect-error: Markdown is a string
 format(1);
 // @ts-expect-error: an address has to be a URL
-load("bmd.wasm");
+void load("bmd.wasm");
