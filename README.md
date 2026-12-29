@@ -39,6 +39,6 @@ Vite+ runs pnpm and the scripts: `vp install` installs packages, `vpr <script>` 
 - `vp check --fix` formats and lints JavaScript, TypeScript, CSS, JSON, YAML, and Markdown. Blood files are left alone.
 - [betterleaks](https://github.com/betterleaks/betterleaks) stops the commit if it finds a secret.
 
-The site in `site/` is a Blood workspace of its own, with its own commands. A push to `main` that changes it deploys it to Cloudflare Workers.
+The site in `site/` is a Blood workspace of its own, with its own commands. A push to `main` that changes it, `mise.toml`, or the pnpm files deploys it to Cloudflare Workers.
 
 [RELEASING.md](RELEASING.md) says how packages are released.
