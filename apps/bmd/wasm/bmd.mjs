@@ -25,7 +25,8 @@ async function open(url) {
 export async function load(source = new URL("./bmd.wasm", import.meta.url)) {
   source = await source;
   if (source instanceof URL) source = await open(source);
-  if (source.ok === false) throw new Error(`bmd: could not load the module: ${source.status} ${source.url}`);
+  if (source.ok === false)
+    throw new Error(`bmd: could not load the module: ${source.status} ${source.url}`);
   if (typeof source.arrayBuffer === "function") source = await source.arrayBuffer();
   // From bytes it comes with its module, and from a module alone
   const made = await WebAssembly.instantiate(source);
@@ -59,7 +60,10 @@ export async function load(source = new URL("./bmd.wasm", import.meta.url)) {
         held.push([out, room]);
         const size = wasm.bmd_format(from, input.length, opts, chosen.length, out, room) >>> 0;
         if (size === 0xffffffff) throw new Error(`bmd: bad options: ${choices}`);
-        if (size <= room) return new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(wasm.memory.buffer, out, size));
+        if (size <= room)
+          return new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+            new Uint8Array(wasm.memory.buffer, out, size),
+          );
         room = size;
       }
     } finally {

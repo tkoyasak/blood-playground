@@ -1,38 +1,49 @@
 {
-	"name": "@tkoyasak/bmd",
-	"version": "0.0.0",
-	"description": "A fast Markdown formatter in Prettier's style, written in Blood and compiled to WebAssembly",
-	"keywords": ["markdown", "formatter", "prettier", "wasm", "webassembly", "blood"],
-	"license": "MIT",
-	"repository": {
-		"type": "git",
-		"url": "git+https://github.com/tkoyasak/blood-playground.git",
-		"directory": "apps/bmd"
-	},
-	"homepage": "https://github.com/tkoyasak/blood-playground/tree/main/apps/bmd#readme",
-	"bugs": "https://github.com/tkoyasak/blood-playground/issues",
-	"type": "module",
-	"exports": {
-		"./wasm": {
-			"types": "./wasm/bmd.d.mts",
-			"default": "./wasm/bmd.mjs"
-		},
-		"./wasm/bmd.wasm": "./wasm/bmd.wasm",
-		"./package.json": "./package.json"
-	},
-	"files": ["wasm/bmd.mjs", "wasm/bmd.d.mts", "wasm/bmd.wasm"],
-	"sideEffects": false,
-	"engines": {
-		"node": ">=22.3"
-	},
-	"scripts": {
-		"build": "node wasm/build.mjs",
-		"test": "node --test wasm/test/*.test.mjs && tsc -p wasm/test && tsc -p wasm/test --lib es2022,dom",
-		"prepack": "node wasm/build.mjs"
-	},
-	"devDependencies": {
-		"@types/node": "^24.0.0",
-		"binaryen": "^134.0.0",
-		"typescript": "^7.1.2"
-	}
+  "name": "@tkoyasak/bmd",
+  "version": "0.0.0",
+  "description": "A fast Markdown formatter in Prettier's style, written in Blood and compiled to WebAssembly",
+  "keywords": [
+    "blood",
+    "formatter",
+    "markdown",
+    "prettier",
+    "wasm",
+    "webassembly"
+  ],
+  "homepage": "https://github.com/tkoyasak/blood-playground/tree/main/apps/bmd#readme",
+  "bugs": "https://github.com/tkoyasak/blood-playground/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tkoyasak/blood-playground.git",
+    "directory": "apps/bmd"
+  },
+  "files": [
+    "wasm/bmd.mjs",
+    "wasm/bmd.d.mts",
+    "wasm/bmd.wasm"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./wasm": {
+      "types": "./wasm/bmd.d.mts",
+      "default": "./wasm/bmd.mjs"
+    },
+    "./wasm/bmd.wasm": "./wasm/bmd.wasm",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "node wasm/build.mjs",
+    "test": "node --test wasm/test/*.test.mjs && tsc -p wasm/test && tsc -p wasm/test --lib es2022,dom",
+    "prepack": "node wasm/build.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "binaryen": "^134.0.0",
+    "typescript": "^7.1.2"
+  },
+  "engines": {
+    "node": ">=22.3"
+  }
 }

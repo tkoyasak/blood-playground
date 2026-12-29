@@ -48,7 +48,8 @@ test("the module can come from anywhere", async () => {
     data: new URL(`data:application/wasm;base64,${wasm.toString("base64")}`),
     module: new WebAssembly.Module(wasm),
   };
-  for (const [name, source] of Object.entries(sources)) assert.equal((await load(source))("* a\n"), "- a\n", name);
+  for (const [name, source] of Object.entries(sources))
+    assert.equal((await load(source))("* a\n"), "- a\n", name);
 });
 
 test("options can be an object or a string", async () => {
@@ -57,16 +58,28 @@ test("options can be an object or a string", async () => {
   assert.equal(format("a b c d", "wrap=always width=3"), "a b\nc d\n");
   assert.equal(format(sample, { wrap: undefined }), format(sample));
   // The preset comes first, wherever it is written
-  assert.equal(format(sample, { bullet: "plus", preset: "preserve" }), format(sample, "preset=preserve bullet=plus"));
+  assert.equal(
+    format(sample, { bullet: "plus", preset: "preserve" }),
+    format(sample, "preset=preserve bullet=plus"),
+  );
   assert.notEqual(format(sample, { ignore: "mine" }), format(sample));
-  for (const bad of [{ wrap: "zzz" }, { nope: 1 }, { ignore: "a b" }, { ignore: "" }, { width: 1.5 }, "wrap=zzz"]) {
+  for (const bad of [
+    { wrap: "zzz" },
+    { nope: 1 },
+    { ignore: "a b" },
+    { ignore: "" },
+    { width: 1.5 },
+    "wrap=zzz",
+  ]) {
     assert.throws(() => format("a", bad), /^Error: bmd: bad options/, JSON.stringify(bad));
   }
 });
 
 test("the types list the options that the formatter knows", async () => {
   const types = {};
-  for (const [, name, values] of readFileSync(file("../bmd.d.mts"), "utf8").matchAll(/^ {2}(\w+)\?: (.*);$/gm)) {
+  for (const [, name, values] of readFileSync(file("../bmd.d.mts"), "utf8").matchAll(
+    /^ {2}(\w+)\?: (.*);$/gm,
+  )) {
     types[name] = [...values.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
   }
   const known = {};
@@ -80,5 +93,6 @@ test("the types list the options that the formatter knows", async () => {
   assert.ok(Object.keys(known).length >= 11);
   assert.deepEqual(types, known);
   await init();
-  for (const [option, values] of Object.entries(types)) for (const value of values) format(sample, { [option]: value });
+  for (const [option, values] of Object.entries(types))
+    for (const value of values) format(sample, { [option]: value });
 });

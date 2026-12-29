@@ -1,11 +1,11 @@
 {
-	"name": "blood-playground",
-	"private": true,
-	"type": "module",
-	"devDependencies": {
-		"vite-plus": "catalog:"
-	},
-	"scripts": {
-		"prepare": "vp config"
-	}
+  "name": "blood-playground",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare": "vp config"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  }
 }

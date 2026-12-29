@@ -8,13 +8,36 @@ import { join } from "node:path";
 const here = import.meta.dirname;
 const npm = join(here, "..");
 const root = join(npm, "../..");
-const run = (command, ...args) => execFileSync(command, args, { cwd: root, stdio: ["ignore", process.stderr, process.stderr] });
+const run = (command, ...args) =>
+  execFileSync(command, args, { cwd: root, stdio: ["ignore", process.stderr, process.stderr] });
 
 const work = mkdtempSync(join(tmpdir(), "bmd-wasm-"));
 try {
   const built = join(work, "bmd.wasm");
-  run("blood", "build", "bmd_wasm.bmd_format", "--release", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z", "-o", built);
-  run(join(npm, "node_modules/.bin/wasm-opt"), "--all-features", "-Oz", "--strip-debug", "--strip-producers", built, "-o", join(here, "bmd.wasm"));
+  run(
+    "blood",
+    "build",
+    "bmd_wasm.bmd_format",
+    "--release",
+    "--emit",
+    "cdylib",
+    "--target",
+    "wasm32-unknown-unknown",
+    "--opt",
+    "z",
+    "-o",
+    built,
+  );
+  run(
+    join(npm, "node_modules/.bin/wasm-opt"),
+    "--all-features",
+    "-Oz",
+    "--strip-debug",
+    "--strip-producers",
+    built,
+    "-o",
+    join(here, "bmd.wasm"),
+  );
 } finally {
   rmSync(work, { recursive: true });
 }

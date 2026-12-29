@@ -5,7 +5,16 @@ name: bmd
 on:
   push:
     branches: [main]
-    paths: ["pkg/bmd/**", "apps/**", "workspace.blood", "mise.toml", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".github/workflows/bmd.yml"]
+    paths:
+      [
+        "pkg/bmd/**",
+        "apps/**",
+        "workspace.blood",
+        "mise.toml",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        ".github/workflows/bmd.yml",
+      ]
   workflow_dispatch:
 
 permissions:
