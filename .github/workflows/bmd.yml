@@ -51,12 +51,17 @@ jobs:
 
       - run: blood test
 
-      # The version is the date in Japan and the number of this run, such as 0.20261229.42
+      # The version is the date in Japan and which release of that day it is, such as 0.20261229.2. npm lists
+      # unpublished versions in `time` too, and those can't be used again. npm 12 puts the object in an array
       - name: Set the version
         id: version
+        if: github.event_name == 'workflow_dispatch'
         working-directory: apps/bmd
         run: |
-          version="0.$(TZ=Asia/Tokyo date +%Y%m%d).$GITHUB_RUN_NUMBER"
+          day="0.$(TZ=Asia/Tokyo date +%Y%m%d)."
+          times="$(npm view @tkoyasak/bmd time --json --prefer-online)"
+          last="$(jq --arg day "$day" '[[.] | flatten | add | keys[] | select(startswith($day)) | ltrimstr($day) | tonumber] | max // 0' <<< "$times")"
+          version="$day$((last + 1))"
           npm version "$version" --no-git-tag-version
           echo "version=$version" >> "$GITHUB_OUTPUT"
 

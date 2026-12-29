@@ -6,7 +6,7 @@ A Markdown formatter in Prettier's style, as a WebAssembly module with types for
 npm install @tkoyasak/bmd
 ```
 
-Versions are the date of the release in Japan and a build number, such as `0.20261229.42`. A range such as `^0.20261229.42` stays on that day, so update with `npm install @tkoyasak/bmd@latest`.
+Versions are the date of the release in Japan and which release of that day it is, such as `0.20261229.2`. A range such as `^0.20261229.2` stays on that day, so update with `npm install @tkoyasak/bmd@latest`.
 
 ```ts
 import init, { format } from "@tkoyasak/bmd/wasm";
