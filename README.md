@@ -34,6 +34,7 @@ The folders with a `package.json`, `apps/bmd` and `site`, are a pnpm workspace w
 `pnpm install` also sets up the pre-commit hook, with [Vite+](https://viteplus.dev/). On the files about to be committed, `vp staged` runs what `vite.config.ts` lists:
 
 - [pinact](https://github.com/suzuki-shunsuke/pinact) pins the actions in workflows to commit hashes. It asks the GitHub API for the hash of an action that isn't pinned yet, and `GITHUB_TOKEN` raises the rate limit.
+- `vp check --fix` formats and lints JavaScript, TypeScript, CSS, JSON, YAML, and Markdown. Blood files are left alone.
 - [betterleaks](https://github.com/betterleaks/betterleaks) stops the commit if it finds a secret.
 
 The site in `site/` is a Blood workspace of its own, with its own commands. A push to `main` that changes it deploys it to Cloudflare Workers.
