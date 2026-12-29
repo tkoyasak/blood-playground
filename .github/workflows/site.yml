@@ -36,10 +36,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Blood, Node, and pnpm, from mise.toml
+      # Blood, Node, pnpm, and Vite+, from mise.toml
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
-          install_args: blood node pnpm
+          install_args: blood node pnpm vp
 
       - name: Cache pnpm's downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -55,15 +55,15 @@ jobs:
           key: blood-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml') }}-${{ hashFiles('site/app/**', 'pnpm-lock.yaml') }}
           restore-keys: blood-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml') }}-
 
-      - run: pnpm install --frozen-lockfile --filter blood-playground-site
+      - run: vp install --frozen-lockfile --filter blood-playground-site
 
-      - run: pnpm exec artery test
+      - run: vpx artery test
 
-      - run: pnpm exec artery build
+      - run: vpx artery build
 
       - name: Deploy
         if: github.ref == 'refs/heads/main'
-        run: pnpm exec artery deploy
+        run: vpx artery deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
