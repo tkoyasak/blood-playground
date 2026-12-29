@@ -56,6 +56,7 @@ test("options can be an object or a string", async () => {
   await init();
   assert.equal(format("a b c d", { wrap: "always", width: 3 }), "a b\nc d\n");
   assert.equal(format("a b c d", "wrap=always width=3"), "a b\nc d\n");
+  assert.equal(format("a b c d", "  wrap=always  width=3 "), "a b\nc d\n");
   assert.equal(format(sample, { wrap: undefined }), format(sample));
   // The preset comes first, wherever it is written
   assert.equal(
@@ -70,9 +71,50 @@ test("options can be an object or a string", async () => {
     { ignore: "" },
     { width: 1.5 },
     "wrap=zzz",
+    "wrap",
+    "wrap=",
+    "ignore=",
+    "wrap=always=3",
+    "wrap=always,width=3",
+    "wrap=always\nwidth=3",
   ]) {
     assert.throws(() => format("a", bad), /^Error: bmd: bad options/, JSON.stringify(bad));
   }
+});
+
+test("a byte order mark stays", async () => {
+  await init();
+  assert.equal(format("\ufeff# a"), "\ufeff# a\n");
+});
+
+test("a result can be much larger than its source", async () => {
+  await init();
+  // Every row grows to the width of the last one, past the room for the first try
+  const rows = 400;
+  const wide = "y".repeat(200);
+  const result = format(`|a|\n|-|\n${"|x|\n".repeat(rows)}|${wide}|\n`);
+  const lines = result.trimEnd().split("\n");
+  assert.equal(lines.length, rows + 3);
+  assert.equal(lines[2], `| x${" ".repeat(wide.length)}|`);
+  assert.equal(lines.at(-1), `| ${wide} |`);
+});
+
+test("memory is given back, after errors too", async () => {
+  const { instance } = await WebAssembly.instantiate(wasm);
+  const { memory } = instance.exports;
+  // `load` takes a module's instance as it comes, so give it this one to watch its memory
+  const { instantiate } = WebAssembly;
+  WebAssembly.instantiate = async () => instance;
+  const own = await load(wasm).finally(() => (WebAssembly.instantiate = instantiate));
+  const text = sample.repeat(100);
+  const use = () => {
+    own(text);
+    assert.throws(() => own(text, "nope=1"));
+  };
+  for (let i = 0; i < 5; i++) use();
+  const size = memory.buffer.byteLength;
+  for (let i = 0; i < 500; i++) use();
+  assert.equal(memory.buffer.byteLength, size);
 });
 
 test("the types list the options that the formatter knows", async () => {

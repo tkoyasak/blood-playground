@@ -1,7 +1,7 @@
 /// The Markdown formatter for WebAssembly.
 namespace bmd_wasm
 
-/// What `bmd_format` returns for an unknown option, or text that is not UTF-8.
+/// What `bmd_format` returns for an option that is unknown or not `name=value`, or text that is not UTF-8.
 pub const BAD: u32 = 4294967295
 
 /// Format `source` into `out` and return the size of the result, `BAD` if the options or text are. If the
@@ -11,8 +11,10 @@ pub fn bmd_format(source: [u8], options: [u8], mut out: [u8]) -> u32 {
     try {
         let o = bmd.markdown.Options.prettier()
         for word in std.bytes.to_str(options)?.split(" ") {
+            if word.len() == 0 { continue }
             let pair = word.split("=")
-            if pair.len() == 2 { o.set(pair[0], pair[1])? }
+            if pair.len() != 2 || pair[1].len() == 0 { return BAD }
+            o.set(pair[0], pair[1])?
         }
         let done = bmd.markdown.format(std.bytes.to_str(source)?, o)
         let text: [u8] = done

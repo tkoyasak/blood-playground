@@ -28,9 +28,14 @@ try {
     "-o",
     built,
   );
+  // Only what Blood's code uses, which every engine has had for years. With --all-features, wasm-opt brings in
+  // typed function references, and older browsers refuse the module. Anything else Blood starts to use stops this.
   run(
     join(npm, "node_modules/.bin/wasm-opt"),
-    "--all-features",
+    "--mvp-features",
+    "--enable-simd",
+    "--enable-bulk-memory",
+    "--enable-sign-ext",
     "-Oz",
     "--strip-debug",
     "--strip-producers",
