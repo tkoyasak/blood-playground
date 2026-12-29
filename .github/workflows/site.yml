@@ -7,7 +7,7 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/site.yml"]
+    paths: ["site/**", "mise.toml", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".github/workflows/site.yml"]
   workflow_dispatch:
 
 permissions:
@@ -26,50 +26,35 @@ jobs:
     timeout-minutes: 20
     # Only main gets the environment, and so its secrets
     environment: ${{ github.ref == 'refs/heads/main' && 'Production' || '' }}
-    env:
-      # Artery 0.3 names 0.0.19, but that version's wasm code needs a newer Clang than 18
-      BLOOD_VERSION: "0.0.25"
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: site/package-lock.json
+      # Blood, Node, and pnpm, from mise.toml
+      - uses: jdx/mise-action@v5
 
-      - name: Cache Blood
-        id: blood
+      - name: Cache pnpm's downloads
         uses: actions/cache@v6
         with:
-          path: ~/.blood
-          key: blood-${{ runner.os }}-${{ runner.arch }}-${{ env.BLOOD_VERSION }}
+          path: ~/.local/share/pnpm/store
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       # Blood compiles only what changed since the build it finds here, usually the last one
       - name: Cache compiled code
         uses: actions/cache@v6
         with:
           path: ~/.cache/blood
-          key: blood-build-${{ runner.os }}-${{ runner.arch }}-${{ env.BLOOD_VERSION }}-${{ hashFiles('site/app/**', 'site/package-lock.json') }}
-          restore-keys: blood-build-${{ runner.os }}-${{ runner.arch }}-${{ env.BLOOD_VERSION }}-
+          key: blood-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml') }}-${{ hashFiles('site/app/**', 'pnpm-lock.yaml') }}
+          restore-keys: blood-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml') }}-
 
-      - name: Install Blood
-        if: steps.blood.outputs.cache-hit != 'true'
-        run: |
-          curl -fsSL --retry 5 --retry-all-errors "https://github.com/anomalyco/blood/raw/v$BLOOD_VERSION/tools/install/install.sh" -o "$RUNNER_TEMP/install-blood.sh"
-          sh "$RUNNER_TEMP/install-blood.sh" --version "$BLOOD_VERSION"
+      - run: pnpm install --frozen-lockfile --filter blood-playground-site
 
-      - run: echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: pnpm exec artery test
 
-      - run: npm ci --no-audit --no-fund
-
-      - run: npx artery test
-
-      - run: npx artery build
+      - run: pnpm exec artery build
 
       - name: Deploy
         if: github.ref == 'refs/heads/main'
-        run: npx artery deploy
+        run: pnpm exec artery deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

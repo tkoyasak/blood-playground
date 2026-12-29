@@ -3,12 +3,12 @@
 The pages that explain this repository's projects with figures, in Japanese, at <https://blood.tkoyasak.workers.dev/>. It is an [Artery](https://artery.blood.gives/) app: a Cloudflare Worker written in Blood.
 
 ```sh
-npm install
-npx artery test    # the site's tests, natively
-npx artery dev     # http://localhost:8787, rebuilt when app/ changes
+pnpm install
+pnpm exec artery test    # the site's tests, natively
+pnpm exec artery dev     # http://localhost:8787, rebuilt when app/ changes
 ```
 
-This is checked with Blood 0.0.25, Clang 18 with `wasm-ld`, and Node 24. Artery 0.3 names Blood 0.0.19, but Clang 18 refuses the wasm code that version writes. Blood has no build for Intel Macs. A push to `main` that changes `site/` is tested, built, and deployed by `.github/workflows/site.yml`. Pushes to other branches start nothing. The workflow caches Blood, the code it compiled, and npm's downloads. To use another version of Blood, change `BLOOD_VERSION` there, which starts the first two afresh, and `site.BLOOD` in `app/site.blood`, which the pages show.
+Blood, Node, and pnpm come from `mise.toml` at the root of the repository, with `mise install`. This is checked with Blood 0.0.25, Clang 18 with `wasm-ld`, and Node 24. Artery 0.3 names Blood 0.0.19, but Clang 18 refuses the wasm code that version writes. Blood has no build for Intel Macs. A push to `main` that changes `site/` is tested, built, and deployed by `.github/workflows/site.yml`. Pushes to other branches start nothing. The workflow caches these tools, the code Blood compiled, and pnpm's downloads. To use another version of Blood, change it in `mise.toml`, which starts the first two afresh, and `site.BLOOD` in `app/site.blood`, which the pages show.
 
 | Path                      | What it is                                                          |
 | ------------------------- | ------------------------------------------------------------------- |

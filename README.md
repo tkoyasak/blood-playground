@@ -12,6 +12,16 @@ Pages that explain them with figures, in Japanese, are at <https://blood.tkoyasa
 
 ## Development
 
+[mise](https://mise.jdx.dev/) installs Blood, Node.js, and pnpm in the versions `mise.toml` names. The WebAssembly builds also need Clang with `wasm-ld`, from your system.
+
+```sh
+mise trust
+mise install
+mise exec -- pnpm install
+```
+
+With [mise activated in your shell](https://mise.jdx.dev/getting-started.html), the tools are in `PATH` inside this folder. Then:
+
 ```sh
 blood check
 blood test
@@ -19,6 +29,8 @@ blood test
 
 Libraries go in `pkg/` and the programs that use them in `apps/`. Any folder there, or in `apps/bmd/`, with a `package.blood` joins the workspace, with no change to `workspace.blood`.
 
-The site in `site/` is a workspace of its own, with its own commands. A push to `main` that changes it deploys it to Cloudflare Workers.
+The folders with a `package.json`, `apps/bmd` and `site`, are a pnpm workspace with one `pnpm-lock.yaml` at the root. Any folder in `apps/` with a `package.json` joins it.
+
+The site in `site/` is a Blood workspace of its own, with its own commands. A push to `main` that changes it deploys it to Cloudflare Workers.
 
 [RELEASING.md](RELEASING.md) says how packages are released.
