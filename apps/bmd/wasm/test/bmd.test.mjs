@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import init, { format, load } from "bmd-wasm";
+import init, { format, load } from "@tkoyasak/bmd/wasm";
 
 const file = (path) => new URL(path, import.meta.url);
 const wasm = readFileSync(file("../bmd.wasm"));
@@ -71,7 +71,7 @@ test("the types list the options that the formatter knows", async () => {
   }
   const known = {};
   let name;
-  const source = readFileSync(file("../../../pkg/bmd/markdown/options.blood"), "utf8");
+  const source = readFileSync(file("../../../../pkg/bmd/markdown/options.blood"), "utf8");
   for (const [, what, value] of source.matchAll(/\b(name|value) == "([^"]+)"/g)) {
     if (what === "name") known[(name = value)] = [];
     else known[name].push(value);

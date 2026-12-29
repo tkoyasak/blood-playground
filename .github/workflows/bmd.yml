@@ -1,23 +1,25 @@
-# Builds and tests bmd and its npm package, bmd-wasm. Run by hand on main, with the "Run workflow" button,
-# it also releases the package on GitHub. See apps/bmd-wasm/RELEASING.md.
-name: bmd-wasm
+# Builds and tests bmd and its npm package, @tkoyasak/bmd. Run by hand on main, with the "Run workflow" button,
+# it also releases the package on npm and GitHub. See apps/bmd/RELEASING.md.
+name: bmd
 
 on:
   push:
     branches: [main]
-    paths: ["pkg/bmd/**", "apps/**", "workspace.blood", ".github/workflows/bmd-wasm.yml"]
+    paths: ["pkg/bmd/**", "apps/**", "workspace.blood", ".github/workflows/bmd.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: bmd-wasm-${{ github.ref }}
+  group: bmd-${{ github.ref }}
 
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       BLOOD_VERSION: "0.0.25"
     steps:
@@ -49,25 +51,54 @@ jobs:
 
       - run: blood test
 
+      # The version is the date in Japan and the number of this run, such as 0.20261229.42
+      - name: Set the version
+        id: version
+        working-directory: apps/bmd
+        run: |
+          version="0.$(TZ=Asia/Tokyo date +%Y%m%d).$GITHUB_RUN_NUMBER"
+          npm version "$version" --no-git-tag-version
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Build and test the package
-        working-directory: apps/bmd-wasm
+        working-directory: apps/bmd
         run: |
           npm ci --no-audit --no-fund
           npm run build
           npm test
           npm pack --ignore-scripts
-          mv bmd-wasm-*.tgz bmd-wasm.tgz
+          mv tkoyasak-bmd-*.tgz bmd.tgz
 
       - uses: actions/upload-artifact@v7
         with:
-          name: bmd-wasm
-          path: apps/bmd-wasm/bmd-wasm.tgz
+          name: bmd
+          path: apps/bmd/bmd.tgz
           if-no-files-found: error
+
+  # npm trusts this file by its name, so there is no token. Only this job can ask npm for access
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: bmd
+
+      - run: npm publish ./bmd.tgz --access public
 
   # Apart from the build, so that only this job can write to the repository
   release:
-    needs: build
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [build, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -75,17 +106,15 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.build.outputs.version }}
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: bmd-wasm
+          name: bmd
 
-      # The tag is the date in Japan and the commit, such as 2026-12-26.0506608
       - name: Release
         run: |
-          tag="$(TZ=Asia/Tokyo date +%F).${GITHUB_SHA::7}"
-          file=bmd-wasm.tgz
-          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$file"
-          printf 'Install bmd-wasm with npm:\n\n```sh\nnpm install %s\n```\n\nnpm 12 needs `allow-remote=root` in the `.npmrc` of the project for this.\n' "$url" > notes.md
-          gh release create "$tag" "$file" --target "$GITHUB_SHA" --title "$tag" --notes-file notes.md
+          tag="v$VERSION"
+          printf 'Install @tkoyasak/bmd with npm:\n\n```sh\nnpm install @tkoyasak/bmd@%s\n```\n' "$VERSION" > notes.md
+          gh release create "$tag" bmd.tgz --target "$GITHUB_SHA" --title "$tag" --notes-file notes.md
           { echo "Released [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag)."; echo; cat notes.md; } >> "$GITHUB_STEP_SUMMARY"

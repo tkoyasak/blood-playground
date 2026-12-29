@@ -1,35 +1,34 @@
 {
-	"name": "bmd-wasm",
+	"name": "@tkoyasak/bmd",
 	"version": "0.0.0",
-	"private": true,
 	"description": "A fast Markdown formatter in Prettier's style, written in Blood and compiled to WebAssembly",
 	"keywords": ["markdown", "formatter", "prettier", "wasm", "webassembly", "blood"],
 	"license": "MIT",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/tkoyasak/blood-playground.git",
-		"directory": "apps/bmd-wasm"
+		"directory": "apps/bmd"
 	},
-	"homepage": "https://github.com/tkoyasak/blood-playground/tree/main/apps/bmd-wasm#readme",
+	"homepage": "https://github.com/tkoyasak/blood-playground/tree/main/apps/bmd#readme",
 	"bugs": "https://github.com/tkoyasak/blood-playground/issues",
 	"type": "module",
 	"exports": {
-		".": {
-			"types": "./bmd.d.mts",
-			"default": "./bmd.mjs"
+		"./wasm": {
+			"types": "./wasm/bmd.d.mts",
+			"default": "./wasm/bmd.mjs"
 		},
-		"./bmd.wasm": "./bmd.wasm",
+		"./wasm/bmd.wasm": "./wasm/bmd.wasm",
 		"./package.json": "./package.json"
 	},
-	"files": ["bmd.mjs", "bmd.d.mts", "bmd.wasm"],
+	"files": ["wasm/bmd.mjs", "wasm/bmd.d.mts", "wasm/bmd.wasm"],
 	"sideEffects": false,
 	"engines": {
 		"node": ">=22.3"
 	},
 	"scripts": {
-		"build": "node build.mjs",
-		"test": "node --test test/*.test.mjs && tsc -p test && tsc -p test --lib es2022,dom",
-		"prepack": "node build.mjs"
+		"build": "node wasm/build.mjs",
+		"test": "node --test wasm/test/*.test.mjs && tsc -p wasm/test && tsc -p wasm/test --lib es2022,dom",
+		"prepack": "node wasm/build.mjs"
 	},
 	"devDependencies": {
 		"@types/node": "^24.0.0",

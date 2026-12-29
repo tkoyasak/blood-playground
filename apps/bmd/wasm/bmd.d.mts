@@ -75,7 +75,7 @@ export type Format = (text: string, options?: Options | string) => string;
  * give the same promise.
  *
  * Without `source` it finds the bmd.wasm next to this file, in browsers, Node.js, and bundlers that
- * know `new URL(..., import.meta.url)`. Cloudflare Workers need it: `import wasm from "bmd-wasm/bmd.wasm"`.
+ * know `new URL(..., import.meta.url)`. Cloudflare Workers need it: `import wasm from "@tkoyasak/bmd/wasm/bmd.wasm"`.
  */
 export default function init(source?: Source): Promise<void>;
 

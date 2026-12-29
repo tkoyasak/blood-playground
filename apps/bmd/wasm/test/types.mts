@@ -1,6 +1,6 @@
 // Checked by tsc, never run: what the types allow, and what they refuse.
 import { readFile } from "node:fs/promises";
-import init, { format, load, type Format, type Options } from "bmd-wasm";
+import init, { format, load, type Format, type Options } from "@tkoyasak/bmd/wasm";
 
 const done: void = await init();
 await init(new URL("https://example.com/bmd.wasm"));

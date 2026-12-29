@@ -12,4 +12,4 @@
 /bin/
 node_modules/
 *.tgz
-/apps/bmd-wasm/LICENSE
+/apps/bmd/LICENSE
