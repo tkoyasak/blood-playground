@@ -413,3 +413,9 @@ test "ignores files" {
     check("<!-- prettier-ignore-file -->\n* a\n", Options.prettier(), "<!-- prettier-ignore-file -->\n* a\n")
     check("<!-- starship-ignore-file -->\n* a\n", Options { ignore: "starship-ignore", ..Options.prettier() }, "<!-- starship-ignore-file -->\n* a\n")
 }
+
+test "loses only a broken character, not the document" {
+    // The first two of the three bytes of 日
+    let out: Vec<u8> = ['a', ' ', 0xE6, 0x97, ' ', 'b', '\n', '\n']
+    assert finish(out) == "a \u{FFFD} b\n"
+}
